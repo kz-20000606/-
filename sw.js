@@ -1,8 +1,8 @@
-const CACHE_NAME='smart-schedule-pwa-v43';
+const CACHE_NAME='smart-schedule-pwa-v44';
 const APP_SHELL=[
   './smart-schedule-v3.html',
   './index.html',
-  './styles-v36.css',
+  './styles-v37.css',
   './app-v58.js',
   './manifest.webmanifest',
   './icon-192-v3.svg',
@@ -18,7 +18,7 @@ self.addEventListener('install',event=>{
 self.addEventListener('activate',event=>{
   event.waitUntil(
     caches.keys().then(keys=>Promise.all(
-      keys.filter(key=>key!==CACHE_NAME).map(key=>caches.delete(key))
+      keys.filter(key=>key.startsWith('smart-schedule-pwa-')&&key!==CACHE_NAME).map(key=>caches.delete(key))
     ))
   );
   self.clients.claim();
