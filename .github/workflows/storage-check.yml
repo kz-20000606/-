@@ -1,0 +1,28 @@
+name: Smart Schedule storage checks
+on:
+  push:
+    branches: ['fix/storage-safety-v62']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check app and storage logic
+        run: |
+          node --check app-v62.js
+          node --check sw.js
+          node --test .github/tests/storage-safety.cjs
+      - name: Check storage in Chrome
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          node .github/tests/storage-browser.cjs

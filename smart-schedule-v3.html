@@ -40,7 +40,7 @@
 
     <main>
       <section id="view-today" class="view active">
-        <div id="dataSafetyBanner" class="data-safety-banner hidden"></div>
+        <div id="dataSafetyBanner" role="status" class="data-safety-banner hidden"></div>
         <div id="overloadBanner" class="banner hidden"></div>
 
         <div class="today-layout">
@@ -169,7 +169,7 @@
       <section id="view-help" class="view">
         <section class="panel prose">
           <h2>使い方・操作マニュアル</h2>
-          <p class="muted">更新：2026年12月4日 ／ app-v61</p>
+          <p class="muted">更新：2026年12月4日 ／ app-v62</p>
           <p>確認したい機能の見出しをクリックすると説明が開きます。</p>
           <div class="help-manual" style="display:grid;gap:10px">
             <details open style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
@@ -202,7 +202,7 @@
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">8. バックアップ・復旧</summary>
-              <div><p>データはこのブラウザのプロフィール内に保存されます。端末間の自動同期はありません。自動バックアップは最大7世代の履歴を保持しますが、同じブラウザ内なので端末故障やサイトデータ消去には備えられません。</p><p><b>設定 → データ管理 → バックアップをダウンロード</b>で、日時付きJSONを定期的にPCへ保存してください。タスク・付箋・留意事項・設定などが含まれます。</p><p>復元する場合は「バックアップを読み込む」でJSONを選択します。現在のデータを置き換えるため、先に現在のバックアップも保存してください。</p><p>突然0件表示になったり安全停止の警告が出たりした場合、新規登録やサイトデータの削除をせず、「保存データを診断」で件数を確認してください。復元候補の件数を確認してから復元します。自動復旧・安全停止はすべてのデータ消失を防げる保証ではありません。</p></div>
+              <div><p>データはこのブラウザのプロフィール内に保存されます。端末間の自動同期はありません。自動バックアップは最大7世代の履歴を保持しますが、同じブラウザ内なので端末故障やサイトデータ消去には備えられません。</p><p><b>設定 → データ管理 → バックアップをダウンロード</b>で、日時付きJSONを定期的にPCへ保存してください。タスク・付箋・留意事項・設定などが含まれます。</p><p>復元する場合は「バックアップを読み込む」でJSONを選択します。現在のデータを置き換えるため、先に現在のバックアップも保存してください。</p><p>突然0件表示になったり安全停止の警告が出たりした場合、新規登録やサイトデータの削除をせず、「保存データを診断」で件数を確認してください。復元候補の件数を確認してから復元します。自動復旧・安全停止はすべてのデータ消失を防げる保証ではありません。</p><p>タスク・付箋・留意事項の最後の1件を削除すると、確認後に0件として保存します。削除前の内容はバックアップに残ります。</p><p>別の画面でデータが更新されたという警告が出たら、古い画面の未保存内容を控えて再読み込みしてください。複数画面での編集は避け、更新後は古いタブやアプリ画面を閉じてください。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">9. アプリのインストール・更新</summary>
@@ -369,6 +369,6 @@
 <p class="muted">依頼は確認完了まで表示します。意識事項は指定日のみ表示します。</p>
 <div class="dialog-actions"><button type="button" id="attentionDelete" class="danger" hidden>削除</button><span class="spacer"></span><button type="button" id="attentionCancel">キャンセル</button><button type="submit" class="primary">保存</button></div>
 </form></dialog>
-<script src="./app-v61.js"></script>
+<script src="./app-v62.js"></script>
 </body>
 </html>
