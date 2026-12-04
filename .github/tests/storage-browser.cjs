@@ -20,7 +20,7 @@ const server=http.createServer(async(req,res)=>{
 });
 const gotoApp=async(page,url)=>{
   await page.goto(url);
-  await page.waitForFunction(()=>document.querySelector('#storageBootStatus')?.textContent.includes('アプリ読込済み'));
+  await page.waitForFunction(()=>Boolean(document.querySelector('#todayLabel')?.textContent.trim() && document.querySelector('#todayTasks')?.children.length));
 };
 const waitIdle=page=>page.waitForFunction(()=>!!navigator.serviceWorker?.controller);
 async function add(page,title,{dialogExpected=false}={}){
