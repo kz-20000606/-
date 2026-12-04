@@ -13,6 +13,7 @@
   <link rel="icon" href="icon-192-v3.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192-v3.svg">
   <link rel="stylesheet" href="styles-v40.css">
+  <link rel="stylesheet" href="deadline-view-v1.css">
 </head>
 <body>
 
@@ -34,6 +35,7 @@
     <nav class="tabs">
       <button class="tab active" data-view="today">今日</button>
       <button class="tab" data-view="tasks">タスク一覧</button>
+      <button class="tab" data-view="deadlines">締切</button>
       <button class="tab" data-view="settings">設定</button>
       <button class="tab" data-view="help">使い方</button>
     </nav>
@@ -123,6 +125,31 @@
         </section>
       </section>
 
+      <section id="view-deadlines" class="view" aria-labelledby="deadlineTitle">
+        <section class="panel deadline-board">
+          <div class="deadline-toolbar">
+            <h2 id="deadlineTitle">締切一覧</h2>
+            <div id="deadlineModes" class="deadline-modes" role="group" aria-label="締切の表示単位">
+              <button type="button" data-deadline-mode="week" aria-pressed="true">週</button>
+              <button type="button" data-deadline-mode="month" aria-pressed="false">月</button>
+            </div>
+          </div>
+          <p class="muted">「締切」欄に日付がある未完了タスクだけを表示します。</p>
+          <section class="deadline-overdue" aria-labelledby="deadlineOverdueHeading">
+            <h3 id="deadlineOverdueHeading">期限切れ</h3>
+            <div id="deadlineOverdueList"></div>
+          </section>
+          <div class="deadline-nav">
+            <button type="button" id="deadlinePrevious" aria-label="前の週">‹</button>
+            <h3 id="deadlinePeriod" class="deadline-period" aria-live="polite"></h3>
+            <button type="button" id="deadlineNext" aria-label="次の週">›</button>
+            <button type="button" id="deadlineToday">今日に戻る</button>
+          </div>
+          <div id="deadlineGrid" class="deadline-grid"></div>
+          <section id="deadlineDayDetail" class="deadline-day-detail" aria-live="polite" hidden></section>
+        </section>
+      </section>
+
       <section id="view-settings" class="view">
         <section class="panel settings-grid">
           <h2>時間割の表示設定</h2>
@@ -169,7 +196,7 @@
       <section id="view-help" class="view">
         <section class="panel prose">
           <h2>使い方・操作マニュアル</h2>
-          <p class="muted">更新：2026年12月4日 ／ app-v62</p>
+          <p class="muted">更新：2026年12月4日 ／ app-v63</p>
           <p>確認したい機能の見出しをクリックすると説明が開きます。</p>
           <div class="help-manual" style="display:grid;gap:10px">
             <details open style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
@@ -189,23 +216,27 @@
               <div><p>今日のTODOの背景色は、白＝通常、薄赤＝期限切れまたは締切まで2日以内、薄緑＝定期タスクです。注意条件に該当する定期タスクは薄赤が優先されます。締切タグには残り日数や超過日数が表示されます。</p><p>放置中タスクは、未完了で締切が今日または過去のもの、または必要な作業ペースが1日20分以上もしくは着手推奨期間に入り、今日の配置・進捗記録がないものが対象です。期限のないタスクは対象外です。</p><p>放置中タスクの名前をクリックして詳細を開き、「完了」で残り作業を完了できます。確認画面が表示されます。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
-              <summary style="cursor:pointer;font-weight:700">5. 完了・進捗・延期</summary>
+              <summary style="cursor:pointer;font-weight:700">5. 締切一覧（週・月）</summary>
+              <div><p>「締切」タブは、「締切」欄に入力した日付がある未完了タスクだけを表示します。実施日や期間の終了日だけを指定したタスクは表示しません。昨日以前の締切は上部の「期限切れ」でまとめて確認できます。</p><p>「週」は月曜始まりの曜日別表示です。「月」はカレンダーの日付を押すと、その日の一覧が下に開きます。タスク名を押すと既存の詳細・編集画面が開きます。‹・›で前後へ、「今日に戻る」で今週・今月へ移動できます。</p></div>
+            </details>
+            <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
+              <summary style="cursor:pointer;font-weight:700">6. 完了・進捗・延期</summary>
               <div><ul><li><b>完了：</b>時間割の作業時間分を消化します。残り時間が0になれば通常タスクは完了です。TODOやタスク一覧の完了は当日の作業目安分を消化する場合があります。</li><li><b>詳細画面の完了：</b>通常タスクは残りすべて、定期タスクは当日分のみ完了します。編集中の未保存変更は反映されません。</li><li><b>今日はOK：</b>未完了のまま当日の進捗を記録し、「次にやること」から除外します。残り時間は減りません。</li><li><b>完了を取り消す：</b>時間割上の完了済みカードに表示されるボタンで、完了前の状態に戻します。</li><li><b>延期：</b>延期回数を記録し、日付指定タスクの場合は実施日を1日後へ変更します。</li><li><b>今日はここまで：</b>時間割の未完了タスクの延期回数を記録します。日時固定の予定の日付を自動変更する機能ではありません。</li></ul><p>定期タスクは完了しても次の実施日に再表示されます。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
-              <summary style="cursor:pointer;font-weight:700">6. 今日の留意事項</summary>
+              <summary style="cursor:pointer;font-weight:700">7. 今日の留意事項</summary>
               <div><p>メモボード上部の「＋ 追加」から、種類・内容・日付を入力します。</p><ul><li><b>依頼・確認待ち：</b>指定日から確認完了まで毎日表示。チェックを入れて確認すると非表示になります。</li><li><b>今日の意識事項：</b>指定日にだけ表示されます。翌日への自動持ち越しはありません。</li></ul><p>表示中の文章をクリックすると編集・削除できます。所要時間の入力や時間割への配置は不要です。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
-              <summary style="cursor:pointer;font-weight:700">7. メモボード・付箋</summary>
+              <summary style="cursor:pointer;font-weight:700">8. メモボード・付箋</summary>
               <div><ul><li>「＋ 付箋を作成」で内容・色を指定。色は赤・黄・緑・青から選択できます。</li><li>上部バーをドラッグして移動、辺や角をドラッグしてサイズ変更します。</li><li>本文をダブルクリックして直接編集。欄外をクリック、またはCtrl＋Enterで保存し、Escでキャンセルします。MacではCommand＋Enterも利用できます。</li><li>長い文章は本文内を縦スクロールできます。</li><li>Shift＋クリックで複数の付箋を選択し、選択中の付箋の上部バーをドラッグするとまとめて移動できます（PC向け）。</li><li>「！」で重要設定を切り替えます。重要な付箋は外枠が強調されます。「編集」で色や内容を変更し、「×」で削除します。</li></ul></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
-              <summary style="cursor:pointer;font-weight:700">8. バックアップ・復旧</summary>
+              <summary style="cursor:pointer;font-weight:700">9. バックアップ・復旧</summary>
               <div><p>データはこのブラウザのプロフィール内に保存されます。端末間の自動同期はありません。自動バックアップは最大7世代の履歴を保持しますが、同じブラウザ内なので端末故障やサイトデータ消去には備えられません。</p><p><b>設定 → データ管理 → バックアップをダウンロード</b>で、日時付きJSONを定期的にPCへ保存してください。タスク・付箋・留意事項・設定などが含まれます。</p><p>復元する場合は「バックアップを読み込む」でJSONを選択します。現在のデータを置き換えるため、先に現在のバックアップも保存してください。</p><p>突然0件表示になったり安全停止の警告が出たりした場合、新規登録やサイトデータの削除をせず、「保存データを診断」で件数を確認してください。復元候補の件数を確認してから復元します。自動復旧・安全停止はすべてのデータ消失を防げる保証ではありません。</p><p>タスク・付箋・留意事項の最後の1件を削除すると、確認後に0件として保存します。削除前の内容はバックアップに残ります。</p><p>別の画面でデータが更新されたという警告が出たら、古い画面の未保存内容を控えて再読み込みしてください。複数画面での編集は避け、更新後は古いタブやアプリ画面を閉じてください。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
-              <summary style="cursor:pointer;font-weight:700">9. アプリのインストール・更新</summary>
+              <summary style="cursor:pointer;font-weight:700">10. アプリのインストール・更新</summary>
               <div><p>設定 → アプリとして使う、またはChromeのメニューからSmart Scheduleをインストールすると専用ウィンドウで利用できます。</p><p>更新が反映されない場合は、編集を保存してアプリを閉じ、<a href="./smart-schedule-v3.html">最新版の入口</a>を同じChromeプロフィールで開き直してからPCのアイコンで起動してください。必要に応じてCtrl＋F5で再読み込みします。サイトデータの消去やアンインストールは、バックアップを確保する前に行わないでください。</p></div>
             </details>
           </div>
@@ -369,6 +400,7 @@
 <p class="muted">依頼は確認完了まで表示します。意識事項は指定日のみ表示します。</p>
 <div class="dialog-actions"><button type="button" id="attentionDelete" class="danger" hidden>削除</button><span class="spacer"></span><button type="button" id="attentionCancel">キャンセル</button><button type="submit" class="primary">保存</button></div>
 </form></dialog>
-<script src="./app-v62.js"></script>
+<script src="./deadline-view-v1.js"></script>
+<script src="./app-v63.js"></script>
 </body>
 </html>
