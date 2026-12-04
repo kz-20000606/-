@@ -74,18 +74,33 @@ async function info(page){
 
     const recovery=await browser.newContext();
     recovery.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
-    await recovery.addInitScript(({mainKey,beforeKey,markerKey})=>{
-      if(sessionStorage.getItem('seeded'))return;
+    await recovery.addInitScript(({mainKey,beforeKey,markerKey,origin})=>{
+      if(location.origin!==origin||sessionStorage.getItem('seeded'))return;
       sessionStorage.setItem('seeded','yes');
       localStorage.setItem(mainKey,'{broken');
       localStorage.setItem(markerKey,'1');
       localStorage.setItem(beforeKey,JSON.stringify({tasks:[{id:'dummy',title:'検証：復旧'}],memoNotes:[]}));
-    },{mainKey,beforeKey,markerKey});
+    },{mainKey,beforeKey,markerKey,origin:new URL(url).origin});
     const r=await recovery.newPage(); await gotoApp(r,url);
     await r.locator('#dataSafetyBanner').filter({hasText:'自動復旧しました'}).waitFor();
     assert.equal((await info(r)).main.tasks[0].title,'検証：復旧');
+    await r.getByRole('button',{name:'設定',exact:true}).click();
+    const importJson=async(raw,message)=>{
+      const result=r.waitForEvent('dialog',{timeout:5000});
+      const selecting=r.locator('#importInput').setInputFiles({name:'dummy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(raw))});
+      const modal=await result;
+      const actual=modal.message();
+      await modal.accept();
+      await selecting;
+      assert.match(actual,message);
+      await r.locator('#importInput').setInputFiles([]);
+    };
+    await importJson({tasks:[],memoNotes:[]},/0件のファイルでは/);
+    assert.equal((await info(r)).main.tasks[0].title,'検証：復旧');
+    await importJson({tasks:[{id:'imported',title:'検証：旧形式のJSON'}],memoNotes:[]},/バックアップを読み込みました/);
+    assert.equal((await info(r)).main.tasks[0].title,'検証：旧形式のJSON');
     assert.deepEqual(errors,[]);
-    console.log('Browser checks passed: last-item deletion, stale-tab block, reload and save, offline v62, legacy snapshot recovery.');
+    console.log('Browser checks passed: last-item deletion, stale-tab block, reload and save, offline v62, legacy snapshot recovery and JSON import.');
     await recovery.close();
   }finally{
     await browser?.close();
