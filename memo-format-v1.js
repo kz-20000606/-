@@ -75,21 +75,42 @@
     if(next.length)note.formatRuns=next;
     else delete note.formatRuns;
   }
-  function render(el,text,runs){
+  function appendEditorText(target,text){
+    const doc=target.ownerDocument;
+    for(const [i,line] of text.split('\n').entries()){
+      if(i){
+        const br=doc.createElement('br');br.dataset.memoBreak='1';
+        target.append(br);
+      }
+      if(line)target.append(line);
+    }
+  }
+  function keepTail(el){
+    const tail=el.querySelector('br[data-memo-tail]');
+    const nodes=[...el.querySelectorAll('br[data-memo-break]')];
+    const last=nodes.at(-1);
+    if(!last || !read(el).text.endsWith('\n')){tail?.remove();return;}
+    if(!tail){
+      const placeholder=el.ownerDocument.createElement('br');
+      placeholder.dataset.memoTail='1';el.append(placeholder);
+    }
+  }
+  function render(el,text,runs,editing=false){
     const doc=el.ownerDocument;
     const out=doc.createDocumentFragment();
     for(const p of segments(text,runs)){
       const value=text.slice(p.start,p.end);
-      if(!Object.keys(p.style).length){out.append(value);continue;}
+      if(!Object.keys(p.style).length){if(editing)appendEditorText(out,value);else out.append(value);continue;}
       const span=doc.createElement('span');
       for(const [key,val] of Object.entries(p.style)){
         span.classList.add('memo-format-'+key+'-'+val);
         span.dataset[key]=String(val);
       }
-      span.textContent=value;
+      if(editing)appendEditorText(span,value);else span.textContent=value;
       out.append(span);
     }
     el.replaceChildren(out);
+    if(editing)keepTail(el);
   }
   function renderLegacy(el,text){
     const doc=el.ownerDocument;
@@ -116,8 +137,8 @@
       if(node.nodeType===3){put(node.nodeValue||'',parent);return;}
       if(node.nodeType!==1)return;
       if(node.tagName==='BR'){
-        // Chrome keeps a placeholder BR at the end of an otherwise blank block.
-        if(node.nextSibling || (node.previousSibling && node.previousSibling.nodeName!=='BR'))put('\n',parent);
+        // Mark explicit line breaks and ignore the caret placeholder.
+        if(node.dataset.memoBreak || (!node.dataset.memoTail&&(node.nextSibling || (node.previousSibling && node.previousSibling.nodeName!=='BR'))))put('\n',parent);
         return;
       }
       const style={...parent};
@@ -164,19 +185,25 @@
     }
     function setSelection(start,end){
       el.focus({preventScroll:true});
-      const points=[];
-      const walker=doc.createTreeWalker(el,win.NodeFilter.SHOW_TEXT);
-      let node=walker.nextNode(),total=0;
-      while(node){
-        const length=node.nodeValue.length;
-        for(const offset of [start,end])if(points.length<2&&offset>=total&&offset<=total+length&&offset===[start,end][points.length])points.push([node,offset-total]);
-        if(points.length===2)break;
-        total+=length;node=walker.nextNode();
+      function point(offset){
+        const walker=doc.createTreeWalker(el,win.NodeFilter.SHOW_TEXT|win.NodeFilter.SHOW_ELEMENT);
+        let node,total=0,last=[el,0];
+        while((node=walker.nextNode())){
+          if(node.nodeType===3){
+            const length=node.nodeValue.length;
+            if(offset<=total+length)return [node,offset-total];
+            total+=length;last=[node,length];
+          }else if(node.matches('br[data-memo-break]')){
+            const parent=node.parentNode,index=[...parent.childNodes].indexOf(node);
+            if(offset===total)return [parent,index];
+            total++;last=[parent,index+1];
+            if(offset===total)return last;
+          }
+        }
+        return last;
       }
       const range=doc.createRange();
-      if(points.length===2){
-        range.setStart(...points[0]);range.setEnd(...points[1]);
-      }else{range.selectNodeContents(el);range.collapse(false);}
+      range.setStart(...point(start));range.setEnd(...point(end));
       const s=win.getSelection();
       s.removeAllRanges();s.addRange(range);
     }
@@ -193,7 +220,7 @@
       const data=read(el);
       const runs=apply(data.text,data.runs,range.start,range.end,field,value);
       const scroll=el.scrollTop;
-      render(el,data.text,runs);
+      render(el,data.text,runs,true);
       setSelection(range.start,range.end);
       el.scrollTop=scroll;
       selected=range;
@@ -255,9 +282,14 @@
       if(!value||!sel?.rangeCount||!el.contains(sel.anchorNode)||!el.contains(sel.focusNode))return;
       const r=sel.getRangeAt(0);
       r.deleteContents();
-      const text=doc.createTextNode(value.replace(/\r\n?/g,'\n'));
-      r.insertNode(text);r.setStartAfter(text);r.collapse(true);
-      sel.removeAllRanges();sel.addRange(r);
+      const fragment=doc.createDocumentFragment();
+      appendEditorText(fragment,value.replace(/\r\n?/g,'\n'));
+      const last=fragment.lastChild;
+      if(last){
+        r.insertNode(fragment);r.setStartAfter(last);r.collapse(true);
+        sel.removeAllRanges();sel.addRange(r);
+        keepTail(el);
+      }
       remember();
     }
     // Native typing and IME composition stay in the editor. Paste and line
@@ -298,7 +330,7 @@
     saveButton.addEventListener('click',()=>finish(true),opts);
     el.contentEditable='true';
     el.classList.add('editing','memo-format-rendered');
-    render(el,note.text||'',note.formatRuns);
+    render(el,note.text||'',note.formatRuns,true);
     doc.body.append(toolbar);
     setSelection((note.text||'').length,(note.text||'').length);
     remember();position();

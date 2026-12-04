@@ -48,14 +48,22 @@ const legacy={tasks:[],memoNotes:[
       await body.waitFor({state:'visible'});
     };
     const selectRange=async(start,end)=>body.evaluate((el,{start,end})=>{
-      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-      let node,total=0,a,b;
-      while((node=walker.nextNode())){
-        const n=node.nodeValue.length;
-        if(!a&&start<=total+n)a=[node,start-total];
-        if(!b&&end<=total+n)b=[node,end-total];
-        total+=n;
+      function point(offset){
+        const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+        let node,total=0;
+        while((node=walker.nextNode())){
+          if(node.nodeType===3){
+            const n=node.nodeValue.length;
+            if(offset<=total+n)return [node,offset-total];
+            total+=n;
+          }else if(node.matches('br[data-memo-break]')){
+            const parent=node.parentNode,i=[...parent.childNodes].indexOf(node);
+            if(offset===total)return [parent,i];
+            if(offset===++total)return [parent,i+1];
+          }
+        }
       }
+      const a=point(start),b=point(end);
       if(!a||!b)throw new Error('The requested text selection was not rendered');
       const range=document.createRange();range.setStart(...a);range.setEnd(...b);
       const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
