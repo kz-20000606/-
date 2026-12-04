@@ -1,0 +1,310 @@
+(function(root){
+  'use strict';
+  const fields=['bold','highlight','underline','color','size'];
+  const colors=['red','blue','green','purple'];
+  const sizes=['small','large','xlarge'];
+  const blockTags=new Set(['DIV','P','LI','SECTION','UL','OL']);
+  const clean=style=>{
+    const result={};
+    for(const field of ['bold','highlight','underline'])if(style?.[field]===true)result[field]=true;
+    if(colors.includes(style?.color))result.color=style.color;
+    if(sizes.includes(style?.size))result.size=style.size;
+    return result;
+  };
+  const equal=(a,b)=>fields.every(field=>a[field]===b[field]);
+  function append(runs,start,end,style){
+    style=clean(style);
+    if(end<=start||!Object.keys(style).length)return;
+    const last=runs.at(-1);
+    if(last&&last.end===start&&equal(last,style))last.end=end;
+    else runs.push({start,end,...style});
+  }
+  // Runs are disjoint UTF-16 ranges against the existing plain text, never HTML.
+  function normalize(text,runs){
+    if(!Array.isArray(runs))return [];
+    let end=0;
+    const result=[];
+    for(const run of runs){
+      if(!run||!Number.isSafeInteger(run.start)||!Number.isSafeInteger(run.end))continue;
+      if(run.start<end||run.end>text.length||run.start>=run.end)continue;
+      append(result,run.start,run.end,run);
+      end=run.end;
+    }
+    return result;
+  }
+  function segments(text,runs){
+    let end=0;
+    const result=[];
+    for(const run of normalize(text,runs)){
+      if(run.start>end)result.push({start:end,end:run.start,style:{}});
+      result.push({start:run.start,end:run.end,style:clean(run)});
+      end=run.end;
+    }
+    if(end<text.length)result.push({start:end,end:text.length,style:{}});
+    return result;
+  }
+  function apply(text,runs,start,end,field,value){
+    if(!fields.includes(field)||start<0||end>text.length||start>=end)return normalize(text,runs);
+    const pieces=segments(text,runs);
+    const covered=pieces.filter(p=>p.start<end&&p.end>start);
+    if(value==='toggle')value=!covered.every(p=>p.style[field]===true);
+    const result=[];
+    for(const part of pieces){
+      const a=Math.max(part.start,start),b=Math.min(part.end,end);
+      if(a>=b){append(result,part.start,part.end,part.style);continue;}
+      append(result,part.start,a,part.style);
+      append(result,a,b,{...part.style,[field]:value});
+      append(result,b,part.end,part.style);
+    }
+    return result;
+  }
+  function rebase(before,after,runs){
+    if(before===after)return normalize(before,runs);
+    let left=0,right=0;
+    while(left<Math.min(before.length,after.length)&&before[left]===after[left])left++;
+    while(right<Math.min(before.length,after.length)-left&&before.at(-1-right)===after.at(-1-right))right++;
+    const result=[],offset=after.length-before.length;
+    for(const r of normalize(before,runs)){
+      append(result,r.start,Math.min(left,r.end),r);
+      append(result,Math.max(before.length-right,r.start)+offset,r.end+offset,r);
+    }
+    return result;
+  }
+  function setNoteRuns(note,runs){
+    const next=normalize(note.text||'',runs);
+    if(next.length)note.formatRuns=next;
+    else delete note.formatRuns;
+  }
+  function render(el,text,runs){
+    const doc=el.ownerDocument;
+    const out=doc.createDocumentFragment();
+    for(const p of segments(text,runs)){
+      const value=text.slice(p.start,p.end);
+      if(!Object.keys(p.style).length){out.append(value);continue;}
+      const span=doc.createElement('span');
+      for(const [key,val] of Object.entries(p.style)){
+        span.classList.add('memo-format-'+key+'-'+val);
+        span.dataset[key]=String(val);
+      }
+      span.textContent=value;
+      out.append(span);
+    }
+    el.replaceChildren(out);
+  }
+  function renderLegacy(el,text){
+    const doc=el.ownerDocument;
+    const lines=text.split('\n'),fragment=doc.createDocumentFragment();
+    for(let i=0;i<lines.length;i++){
+      if(i)fragment.append(doc.createElement('br'));
+      fragment.append(lines[i]);
+    }
+    el.replaceChildren(fragment);
+  }
+  function renderNote(el,text,runs){
+    const valid=normalize(text,runs);
+    el.classList.toggle('memo-format-rendered',valid.length>0);
+    if(valid.length)render(el,text,valid);else renderLegacy(el,text);
+  }
+  function read(el){
+    let text='';
+    const runs=[];
+    function put(value,style){
+      value=value.replace(/\r\n?/g,'\n');
+      const start=text.length;text+=value;append(runs,start,text.length,style);
+    }
+    function visit(node,parent){
+      if(node.nodeType===3){put(node.nodeValue||'',parent);return;}
+      if(node.nodeType!==1)return;
+      if(node.tagName==='BR'){
+        // Chrome keeps a placeholder BR at the end of an otherwise blank block.
+        if(node.nextSibling || (node.previousSibling && node.previousSibling.nodeName!=='BR'))put('\n',parent);
+        return;
+      }
+      const style={...parent};
+      for(const key of fields){
+        if(node.dataset?.[key]!==undefined)style[key]=['bold','underline','highlight'].includes(key)?node.dataset[key]==='true':node.dataset[key];
+      }
+      for(const child of node.childNodes){
+        if(child.nodeType===1&&blockTags.has(child.tagName)&&(child.previousSibling||text)&&!text.endsWith('\n'))put('\n',style);
+        visit(child,style);
+        if(child.nodeType===1&&blockTags.has(child.tagName)&&child.nextSibling&&!text.endsWith('\n'))put('\n',style);
+      }
+    }
+    // Treat a DocumentFragment as the root for selection prefixes.
+    if(el.nodeType===11){
+      const tmp=el.ownerDocument.createElement('div');tmp.append(el);el=tmp;
+    }
+    visit(el,{});
+    return {text,runs};
+  }
+  function start(el,note,{save,cancel}){
+    if(!el||el.isContentEditable)return null;
+    const doc=el.ownerDocument,win=doc.defaultView;
+    const cleanup=new win.AbortController(), opts={signal:cleanup.signal};
+    let done=false,timer=0;
+    const toolbar=doc.createElement('div');
+    toolbar.className='memo-format-toolbar';
+    toolbar.setAttribute('role','group');
+    toolbar.setAttribute('aria-label','付箋の文字装飾');
+    const hint=doc.createElement('span');
+    hint.className='memo-format-hint';hint.textContent='文字を選択して装飾';
+    toolbar.append(hint);
+    let selected=null;
+    function selection(){
+      const sel=win.getSelection();
+      if(!sel?.rangeCount)return null;
+      const r=sel.getRangeAt(0);
+      if(!el.contains(r.startContainer)||!el.contains(r.endContainer))return null;
+      const index=(node,offset)=>{
+        const prefix=doc.createRange();
+        prefix.selectNodeContents(el);prefix.setEnd(node,offset);
+        return read(prefix.cloneContents()).text.length;
+      };
+      return {start:index(r.startContainer,r.startOffset),end:index(r.endContainer,r.endOffset)};
+    }
+    function setSelection(start,end){
+      el.focus({preventScroll:true});
+      const points=[];
+      const walker=doc.createTreeWalker(el,win.NodeFilter.SHOW_TEXT);
+      let node=walker.nextNode(),total=0;
+      while(node){
+        const length=node.nodeValue.length;
+        for(const offset of [start,end])if(points.length<2&&offset>=total&&offset<=total+length&&offset===[start,end][points.length])points.push([node,offset-total]);
+        if(points.length===2)break;
+        total+=length;node=walker.nextNode();
+      }
+      const range=doc.createRange();
+      if(points.length===2){
+        range.setStart(...points[0]);range.setEnd(...points[1]);
+      }else{range.selectNodeContents(el);range.collapse(false);}
+      const s=win.getSelection();
+      s.removeAllRanges();s.addRange(range);
+    }
+    function remember(){
+      const range=selection();
+      if(range)selected=range;
+      const hasSelection=!!selected&&selected.start!==selected.end;
+      for(const item of controls)item.setAttribute('aria-disabled',String(!hasSelection));
+    }
+    function format(field,value){
+      const current=selection();
+      const range=current&&current.start!==current.end?current:selected;
+      if(!range||range.start===range.end)return;
+      const data=read(el);
+      const runs=apply(data.text,data.runs,range.start,range.end,field,value);
+      const scroll=el.scrollTop;
+      render(el,data.text,runs);
+      setSelection(range.start,range.end);
+      el.scrollTop=scroll;
+      selected=range;
+      remember();
+    }
+    const controls=[];
+    for(const [field,label,short] of [['bold','太字','太字'],['highlight','マーカー','マーカー'],['underline','下線','下線']]){
+      const button=doc.createElement('button');button.type='button';button.textContent=short;
+      button.setAttribute('aria-label',label);
+      button.addEventListener('pointerdown',e=>{remember();e.preventDefault();},opts);
+      button.addEventListener('click',()=>format(field,'toggle'),opts);
+      toolbar.append(button);controls.push(button);
+    }
+    for(const [field,label,options] of [
+      ['color','文字色',[['default','標準'],['red','赤'],['blue','青'],['green','緑'],['purple','紫']]],
+      ['size','文字サイズ',[['default','標準'],['small','小'],['large','大'],['xlarge','特大']]]
+    ]){
+      const select=doc.createElement('select');select.setAttribute('aria-label',label);
+      for(const [key,labelText] of [['',label],...options]){
+        const option=doc.createElement('option');option.value=key;option.textContent=labelText;
+        select.append(option);
+      }
+      select.addEventListener('pointerdown',remember,opts);
+      select.addEventListener('change',()=>{
+        if(select.value)format(field,select.value==='default'?undefined:select.value);
+        select.value='';
+      },opts);
+      toolbar.append(select);controls.push(select);
+    }
+    const saveButton=doc.createElement('button');saveButton.type='button';saveButton.textContent='保存';
+    saveButton.className='memo-format-save';
+    toolbar.append(saveButton);
+    function position(){
+      if(!el.isConnected){finish(false);return;}
+      const rect=el.getBoundingClientRect();
+      const bar=toolbar.getBoundingClientRect();
+      const left=Math.min(Math.max(rect.left,8),Math.max(8,win.innerWidth-bar.width-8));
+      const above=rect.top-bar.height-8;
+      const top=above>=8?above:Math.min(rect.bottom+6,Math.max(8,win.innerHeight-bar.height-8));
+      toolbar.style.left=left+'px';toolbar.style.top=top+'px';
+    }
+    function finish(commit){
+      if(done)return true;
+      if(commit&&!save(read(el)))return false;
+      done=true;win.clearTimeout(timer);cleanup.abort();
+      toolbar.remove();
+      el.contentEditable='false';el.classList.remove('editing','memo-format-rendered');
+      cancel();
+      return true;
+    }
+    function leave(){
+      win.clearTimeout(timer);
+      timer=win.setTimeout(()=>{
+        if(!toolbar.contains(doc.activeElement)&&!el.contains(doc.activeElement))finish(true);
+      },0);
+    }
+    function insertPlain(value){
+      const sel=win.getSelection();
+      if(!value||!sel?.rangeCount||!el.contains(sel.anchorNode)||!el.contains(sel.focusNode))return;
+      const r=sel.getRangeAt(0);
+      r.deleteContents();
+      const text=doc.createTextNode(value.replace(/\r\n?/g,'\n'));
+      r.insertNode(text);r.setStartAfter(text);r.collapse(true);
+      sel.removeAllRanges();sel.addRange(r);
+      remember();
+    }
+    // Native typing and IME composition stay in the editor. Paste and line
+    // breaks are stored as literal text; external HTML never becomes markup.
+    el.addEventListener('beforeinput',e=>{
+      if((e.inputType==='insertParagraph'||e.inputType==='insertLineBreak')&&!e.isComposing){
+        e.preventDefault();insertPlain('\n');
+      }
+      if(e.inputType?.startsWith('format'))e.preventDefault();
+    },opts);
+    el.addEventListener('paste',e=>{e.preventDefault();insertPlain(e.clipboardData?.getData('text/plain')||'');},opts);
+    el.addEventListener('drop',e=>e.preventDefault(),opts);
+    doc.addEventListener('selectionchange',remember,opts);
+    win.addEventListener('scroll',position,{...opts,capture:true});
+    win.addEventListener('resize',position,opts);
+    for(const node of [el,toolbar]){
+      node.addEventListener('focusout',leave,opts);
+      node.addEventListener('keydown',e=>{
+        if(e.isComposing||e.keyCode===229)return;
+        if(e.key==='Escape'){e.preventDefault();finish(false);}
+        else if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();finish(true);}
+      },opts);
+    }
+    el.addEventListener('keydown',e=>{
+      if(e.key==='Tab'&&!e.shiftKey&&!e.isComposing){e.preventDefault();controls[0].focus();}
+    },opts);
+    toolbar.addEventListener('keydown',e=>{
+      if(e.key==='Tab'&&e.shiftKey&&e.target===controls[0]){
+        e.preventDefault();el.focus({preventScroll:true});
+      }
+    },opts);
+    doc.addEventListener('click',e=>{
+      if(!el.contains(e.target)&&!toolbar.contains(e.target)){
+        win.clearTimeout(timer);
+        timer=win.setTimeout(()=>finish(true),0);
+      }
+    },{...opts,capture:true});
+    saveButton.addEventListener('click',()=>finish(true),opts);
+    el.contentEditable='true';
+    el.classList.add('editing','memo-format-rendered');
+    render(el,note.text||'',note.formatRuns);
+    doc.body.append(toolbar);
+    setSelection((note.text||'').length,(note.text||'').length);
+    remember();position();
+    return {finish};
+  }
+  const api={apply,normalize,rebase,read,renderNote,setNoteRuns,start};
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  else root.SmartScheduleMemoFormat=api;
+})(globalThis);
