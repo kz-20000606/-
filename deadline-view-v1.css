@@ -1,0 +1,31 @@
+/* The deadline board uses the existing paper/ink colors rather than new category colors. */
+.deadline-board{display:grid;gap:16px}
+.deadline-board h2,.deadline-board h3,.deadline-board p{margin:0}
+.deadline-toolbar,.deadline-nav,.deadline-modes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.deadline-toolbar{justify-content:space-between}
+.deadline-modes button[aria-pressed="true"]{background:var(--ink,#292524);color:#fff;border-color:var(--ink,#292524)}
+.deadline-nav .deadline-period{min-width:15em;text-align:center;font-size:1.08rem}
+.deadline-overdue{border:1px solid #e4c7bd;border-left:3px solid #a6503e;border-radius:10px;padding:12px;background:#fffaf7}
+.deadline-overdue h3{color:#8a4030}
+.deadline-overdue .deadline-list,.deadline-overdue .deadline-empty,.deadline-day-detail .deadline-list,.deadline-day-detail .deadline-empty{margin-top:8px}
+.deadline-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.deadline-week-card,.deadline-month-day,.deadline-day-detail{border:1px solid var(--line,#ded9d2);border-radius:9px;background:var(--panel,#fffdf9)}
+.deadline-week-card,.deadline-day-detail{padding:11px;min-width:0}
+.deadline-week-card{min-height:118px}
+.deadline-week-card.is-today,.deadline-month-day.is-today{border-color:#876447}
+.deadline-week-title{font-size:1rem}
+.deadline-weekday{text-align:center;color:var(--muted,#615b55);font-size:.88rem;padding:4px 0}
+.deadline-grid.deadline-month{gap:5px}
+.deadline-month-day{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;min-width:0;min-height:53px;text-align:left;padding:8px}
+.deadline-month-day.other-month{color:#6d6760;background:#f7f4ef}
+.deadline-month-day[aria-pressed="true"]{outline:2px solid #79583a;outline-offset:-2px;background:#f6eddf}
+.deadline-count{font-size:.9rem;color:#533e2c;background:#eadbc9;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.deadline-month-number,.deadline-task-time{font-variant-numeric:tabular-nums}
+.deadline-list{list-style:none;margin:5px 0 0;padding:0;display:grid;gap:3px}
+.deadline-board .deadline-task-button{width:100%;display:flex;align-items:start;justify-content:space-between;gap:5px;text-align:left;border:0;border-radius:5px;background:transparent;padding:5px 3px}
+.deadline-board .deadline-task-button:hover{background:#f4eee5;text-decoration:underline}
+.deadline-task-title{min-width:0;overflow-wrap:anywhere}
+.deadline-task-time{font-size:.83rem;color:var(--muted,#615b55);white-space:nowrap}
+.deadline-week-card .deadline-task-button{flex-wrap:wrap}
+.deadline-week-card .deadline-empty{margin-top:6px}
+.deadline-board button:focus-visible{outline:2px solid #76583e;outline-offset:2px}
