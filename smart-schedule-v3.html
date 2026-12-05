@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" href="icon-192-v3.svg">
   <link rel="stylesheet" href="styles-v40.css">
   <link rel="stylesheet" href="deadline-view-v1.css">
+  <link rel="stylesheet" href="./task-hierarchy-v1.css">
 </head>
 <body>
 
@@ -113,7 +114,7 @@
       <section id="view-tasks" class="view">
         <section class="panel">
           <div class="section-head">
-            <h2>タスク一覧</h2>
+            <div class="hierarchy-heading-actions"><h2>タスク一覧</h2><button type="button" id="addTaskGroup">＋ グループ追加</button></div>
             <div class="filters task-filter-tabs" id="taskFilterTabs" role="tablist" aria-label="タスク表示切替">
               <button type="button" class="task-filter-tab active" data-task-filter="normal" role="tab" aria-selected="true">通常タスク</button>
               <button type="button" class="task-filter-tab" data-task-filter="recurring" role="tab" aria-selected="false">定期タスク</button>
@@ -196,7 +197,7 @@
       <section id="view-help" class="view">
         <section class="panel prose">
           <h2>使い方・操作マニュアル</h2>
-          <p class="muted">更新：2026年12月4日 ／ app-v63</p>
+          <p class="muted">更新：2026年12月5日 ／ app-v65</p>
           <p>確認したい機能の見出しをクリックすると説明が開きます。</p>
           <div class="help-manual" style="display:grid;gap:10px">
             <details open style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
@@ -206,6 +207,13 @@
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">2. タスクの登録・一覧</summary>
               <div><p>右上の「＋ タスク追加」からタスク名、メモ、所要時間、実施方法、締切を入力し、保存します。重要度・カテゴリ・作業の重さ・繰り返しは詳細設定にあります。</p><ul><li><b>日時固定：</b>指定日時に時間割へ表示。時刻変更は編集画面から行います。</li><li><b>日付指定：</b>指定日以降、未完了なら候補に残ります。</li><li><b>期間指定：</b>開始日以降、未完了なら終了日を過ぎても候補に残ります。</li><li><b>締切まで候補：</b>開始可能日以降、締切を過ぎても未完了なら候補に残ります。</li></ul><p>日付指定・期間指定の実施期限を過ぎた未完了タスクは、タスク置き場で「期限切れ」と表示されます。クリックして超過日数などを確認できます。</p><p>定期タスクは詳細設定の「繰り返し」で毎日・平日・土日・毎週を設定します。毎週の場合は曜日と開始時刻を指定します。タスク一覧では「通常タスク」「定期タスク」「完了済み」「すべて」を切り替えられます。</p></div>
+            </details>
+            <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
+              <summary style="cursor:pointer;font-weight:700">階層タスク・作業時間</summary>
+              <div><p>「タスク一覧 → ＋ グループ追加」で仕事のまとまりを作ります。グループを追加・編集するときに「親グループ」を選ぶと、必要な深さまで入れ子にできます。グループ名を押すと展開・折りたたみ、行の「子タスク追加」から作業を登録できます。既存の通常タスクは編集画面の「詳細設定 → 親グループ」で移動できます。「親なし」を選ぶと外せます。繰り返しタスクはグループに入れられません。</p>
+              <p>時間割に置けるのは、グループ内の実際の作業と、従来どおり単独で登録したタスクです。グループと子の締切は別々です。「締切」欄に入力したものだけが一覧に出ます。</p>
+              <p>子タスクの詳細画面で、実際に作業した分数を入力して「作業時間を記録」を押します。時間割への配置や「今日はOK」では作業時間は増えません。集計は「済みの時間 ÷（済みの時間＋残りの見積もり）」で、グループをまたいで同じ作業を二重に数えません。所要時間を変更しても記録済みの時間は残ります。残りが0分になっても自動では完了せず、「完了」で確定します。未記録のまま完了した場合は見積時間を済みの時間に使います。グループは配下の作業が全部完了すると完了扱いになります。</p>
+              <p>子が残っているグループは削除できません。先に子の「親グループ」を変更するか、「親なし」にしてください。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">3. 時間割の操作</summary>
@@ -221,7 +229,7 @@
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">6. 完了・進捗・延期</summary>
-              <div><ul><li><b>完了：</b>時間割の作業時間分を消化します。残り時間が0になれば通常タスクは完了です。TODOやタスク一覧の完了は当日の作業目安分を消化する場合があります。</li><li><b>詳細画面の完了：</b>通常タスクは残りすべて、定期タスクは当日分のみ完了します。編集中の未保存変更は反映されません。</li><li><b>今日はOK：</b>未完了のまま当日の進捗を記録し、「次にやること」から除外します。残り時間は減りません。</li><li><b>完了を取り消す：</b>時間割上の完了済みカードに表示されるボタンで、完了前の状態に戻します。</li><li><b>延期：</b>延期回数を記録し、日付指定タスクの場合は実施日を1日後へ変更します。</li><li><b>今日はここまで：</b>時間割の未完了タスクの延期回数を記録します。日時固定の予定の日付を自動変更する機能ではありません。</li></ul><p>定期タスクは完了しても次の実施日に再表示されます。</p></div>
+              <div><ul><li><b>完了：</b>階層の作業は、時間割や一覧から押した場合も残り作業をすべて完了扱いにします。通常タスクでは時間割の作業時間分を消化します。残り時間が0になれば通常タスクは完了です。TODOやタスク一覧の完了は当日の作業目安分を消化する場合があります。</li><li><b>詳細画面の完了：</b>通常タスクは残りすべて、定期タスクは当日分のみ完了します。編集中の未保存変更は反映されません。</li><li><b>今日はOK：</b>未完了のまま当日の進捗を記録し、「次にやること」から除外します。残り時間は減りません。</li><li><b>完了を取り消す：</b>時間割上の完了済みカードに表示されるボタンで、完了前の状態に戻します。</li><li><b>延期：</b>延期回数を記録し、日付指定タスクの場合は実施日を1日後へ変更します。</li><li><b>今日はここまで：</b>時間割の未完了タスクの延期回数を記録します。日時固定の予定の日付を自動変更する機能ではありません。</li></ul><p>定期タスクは完了しても次の実施日に再表示されます。</p></div>
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">7. 今日の留意事項</summary>
@@ -337,6 +345,14 @@
         </label>
       </div>
 
+      <section id="workTimePanel" class="hierarchy-progress-panel" hidden>
+        <p id="workTimeSummary" role="status"></p>
+        <div id="workTimeEntry" class="hierarchy-progress-input">
+          <label>今回の作業時間（分）<input id="workTimeInput" type="number" step="any" inputmode="numeric" aria-describedby="workTimeSummary"></label>
+          <button id="recordWorkTime" type="button">作業時間を記録</button>
+        </div>
+      </section>
+
       <details class="task-details">
         <summary>
           <span>詳細設定</span>
@@ -344,6 +360,7 @@
         </summary>
 
         <div class="task-details-body">
+          <label id="taskParentField" hidden>親グループ<select id="taskParent"></select></label>
           <div class="form-grid">
             <label>カテゴリ<input id="category" placeholder="仕事・勉強・私用など"></label>
             <label>重要度
@@ -392,6 +409,24 @@
     </form>
   </dialog>
 
+  <dialog id="taskGroupDialog" aria-labelledby="taskGroupTitle">
+    <form id="taskGroupForm">
+      <div class="dialog-head"><h2 id="taskGroupTitle">グループ追加</h2></div>
+      <input type="hidden" id="taskGroupId">
+      <label>グループ名<input id="taskGroupName" required maxlength="100"></label>
+      <label>メモ<textarea id="taskGroupNotes" rows="3"></textarea></label>
+      <label>親グループ<select id="taskGroupParent"></select></label>
+      <label>締切<input type="datetime-local" id="taskGroupDeadline"></label>
+      <p id="taskGroupSummary" class="muted" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="deleteTaskGroup" class="danger" hidden>削除</button>
+        <span class="spacer"></span>
+        <button type="button" id="cancelTaskGroup">キャンセル</button>
+        <button type="submit" class="primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="attentionDialog"><form id="attentionForm" class="attention-form">
 <h2>留意事項を登録</h2><input type="hidden" id="attentionId">
 <label>種類<select id="attentionKind"><option value="request">依頼・確認待ち</option><option value="note">今日の意識事項</option></select></label>
@@ -401,6 +436,7 @@
 <div class="dialog-actions"><button type="button" id="attentionDelete" class="danger" hidden>削除</button><span class="spacer"></span><button type="button" id="attentionCancel">キャンセル</button><button type="submit" class="primary">保存</button></div>
 </form></dialog>
 <script src="./deadline-view-v1.js"></script>
-<script src="./app-v63.js"></script>
+<script src="./task-hierarchy-v1.js"></script>
+<script src="./app-v65.js"></script>
 </body>
 </html>
