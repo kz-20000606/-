@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="icon-192-v3.svg">
   <link rel="stylesheet" href="styles-v40.css">
   <link rel="stylesheet" href="deadline-view-v1.css">
-  <link rel="stylesheet" href="./task-hierarchy-v1.css">
+  <link rel="stylesheet" href="./task-hierarchy-v2.css">
   <link rel="stylesheet" href="memo-format-v2.css">
 </head>
 <body>
@@ -198,7 +198,7 @@
       <section id="view-help" class="view">
         <section class="panel prose">
           <h2>使い方・操作マニュアル</h2>
-          <p class="muted">更新：2026年12月5日 ／ app-v67</p>
+          <p class="muted">更新：2026年12月5日 ／ app-v68</p>
           <p>確認したい機能の見出しをクリックすると説明が開きます。</p>
           <div class="help-manual" style="display:grid;gap:10px">
             <details open style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
@@ -211,7 +211,9 @@
             </details>
             <details style="border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--panel)">
               <summary style="cursor:pointer;font-weight:700">階層タスク・作業時間</summary>
-              <div><p>「タスク一覧 → ＋ グループ追加」で仕事のまとまりを作ります。グループを追加・編集するときに「親グループ」を選ぶと、必要な深さまで入れ子にできます。グループ名を押すと展開・折りたたみ、行の「子タスク追加」から作業を登録できます。既存の通常タスクは編集画面の「詳細設定 → 親グループ」で移動できます。「親なし」を選ぶと外せます。繰り返しタスクはグループに入れられません。</p>
+              <div><p>右上の「＋ タスク追加」は普通のタスクの入力から始まります。仕事のまとまりを作るには、同じ画面の「グループ」に切り替えます。追加時の「親グループ」は最初は「親なし」で、必要なときだけ選びます。「タスク一覧」の「＋ グループ追加」からも作れます。</p>
+              <p>既存のグループ行から「子タスク追加」を押すと、そのグループが親に入ります。「保存して続けて追加」を押すと、同じ親の下に続けて登録できます。子グループを追加するときは「グループ」に切り替えます。グループ名を押すと展開・折りたたみできます。</p>
+              <p>既存の通常タスクは編集画面の「詳細設定 → 親グループ」で移動できます。「親なし」を選ぶと外せます。繰り返しタスクはグループに入れられません。</p>
               <p>時間割に置けるのは、グループ内の実際の作業と、従来どおり単独で登録したタスクです。グループと子の締切は別々です。「締切」欄に入力したものだけが一覧に出ます。</p>
               <p>子タスクの詳細画面で、実際に作業した分数を入力して「作業時間を記録」を押します。時間割への配置や「今日はOK」では作業時間は増えません。集計は「済みの時間 ÷（済みの時間＋残りの見積もり）」で、グループをまたいで同じ作業を二重に数えません。所要時間を変更しても記録済みの時間は残ります。残りが0分になっても自動では完了せず、「完了」で確定します。未記録のまま完了した場合は見積時間を済みの時間に使います。グループは配下の作業が全部完了すると完了扱いになります。</p>
               <p>子が残っているグループは削除できません。先に子の「親グループ」を変更するか、「親なし」にしてください。</p></div>
@@ -315,13 +317,17 @@
       </div>
 
       <input type="hidden" id="taskId">
-
+      <div id="taskCreationKind" class="task-creation-kind" role="group" aria-label="登録の種類" hidden>
+        <button type="button" data-creation-kind="task" aria-pressed="true">タスク</button>
+        <button type="button" data-creation-kind="group" aria-pressed="false">グループ</button>
+      </div>
       <div id="taskOverdueInfo" class="task-overdue-info hidden"></div>
 
       <div class="task-basic-fields">
         <label>タスク名
           <input id="title" required maxlength="100" placeholder="例：暗算プリントを作る">
         </label>
+        <div id="newTaskParentSlot" class="task-parent-slot"></div>
 
         <label>メモ
           <textarea id="notes" rows="3" placeholder="必要なら補足を書きます"></textarea>
@@ -365,7 +371,7 @@
         </summary>
 
         <div class="task-details-body">
-          <label id="taskParentField" hidden>親グループ<select id="taskParent"></select></label>
+          <div id="editTaskParentSlot" class="task-parent-slot"><label id="taskParentField" hidden>親グループ<select id="taskParent"></select></label></div>
           <div class="form-grid">
             <label>カテゴリ<input id="category" placeholder="仕事・勉強・私用など"></label>
             <label>重要度
@@ -410,6 +416,7 @@
         <span class="spacer"></span>
         <button type="button" id="cancelBtn">キャンセル</button>
         <button type="submit" class="primary">保存</button>
+        <button type="submit" id="taskSaveNext" hidden>保存して続けて追加</button>
       </div>
     </form>
   </dialog>
@@ -418,6 +425,10 @@
     <form id="taskGroupForm">
       <div class="dialog-head"><h2 id="taskGroupTitle">グループ追加</h2></div>
       <input type="hidden" id="taskGroupId">
+      <div id="groupCreationKind" class="task-creation-kind" role="group" aria-label="登録の種類" hidden>
+        <button type="button" data-creation-kind="task" aria-pressed="false">タスク</button>
+        <button type="button" data-creation-kind="group" aria-pressed="true">グループ</button>
+      </div>
       <label>グループ名<input id="taskGroupName" required maxlength="100"></label>
       <label>メモ<textarea id="taskGroupNotes" rows="3"></textarea></label>
       <label>親グループ<select id="taskGroupParent"></select></label>
@@ -428,6 +439,7 @@
         <span class="spacer"></span>
         <button type="button" id="cancelTaskGroup">キャンセル</button>
         <button type="submit" class="primary">保存</button>
+        <button type="submit" id="groupSaveNext" hidden>保存して続けて追加</button>
       </div>
     </form>
   </dialog>
@@ -443,6 +455,6 @@
 <script src="./deadline-view-v1.js"></script>
 <script src="./memo-format-v2.js"></script>
 <script src="./task-hierarchy-v1.js"></script>
-<script src="./app-v67.js"></script>
+<script src="./app-v68.js"></script>
 </body>
 </html>
