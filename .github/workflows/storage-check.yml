@@ -1,7 +1,7 @@
 name: Smart Schedule regression checks
 on:
   push:
-    branches: ['fix/storage-safety-v62', 'feature/deadline-calendar-v63', 'feature/memo-format-v64']
+    branches: ['fix/storage-safety-v62', 'feature/deadline-calendar-v63', 'feature/memo-format-v64', 'fix/memo-dialog-format-v66']
   pull_request:
     branches: [main, fix/storage-safety-v62]
 permissions:
@@ -17,8 +17,8 @@ jobs:
           node-version: '22'
       - name: Check app and storage logic
         run: |
-          node --check app-v64.js
-          node --check memo-format-v1.js
+          node --check app-v66.js
+          node --check memo-format-v2.js
           node --check deadline-view-v1.js
           node --check sw.js
           node --test .github/tests/storage-safety.cjs .github/tests/deadline-view.cjs .github/tests/memo-format.cjs
