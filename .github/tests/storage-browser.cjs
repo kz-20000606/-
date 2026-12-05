@@ -65,11 +65,11 @@ async function info(page){
     await add(b,'検証：再読込してから保存');
     assert.equal((await info(b)).main.tasks[0].title,'検証：再読込してから保存');
     await b.getByRole('button',{name:'使い方',exact:true}).click();
-    await b.getByText('更新：2026年12月4日 ／ app-v63',{exact:true}).waitFor();
+    await b.getByText('更新：2026年12月4日 ／ app-v64',{exact:true}).waitFor();
     await ctx.setOffline(true);
     await b.reload(); await waitIdle(b);
     assert.equal((await info(b)).main.tasks[0].title,'検証：再読込してから保存');
-    assert.equal(await b.locator('script[src="./app-v63.js"]').count(),1);
+    assert.equal(await b.locator('script[src="./app-v64.js"]').count(),1);
     await ctx.close();
 
     const recovery=await browser.newContext();
@@ -100,7 +100,7 @@ async function info(page){
     await importJson({tasks:[{id:'imported',title:'検証：旧形式のJSON'}],memoNotes:[]},/バックアップを読み込みました/);
     assert.equal((await info(r)).main.tasks[0].title,'検証：旧形式のJSON');
     assert.deepEqual(errors,[]);
-    console.log('Browser checks passed: last-item deletion, stale-tab block, reload and save, offline v63, legacy snapshot recovery and JSON import.');
+    console.log('Browser checks passed: last-item deletion, stale-tab block, reload and save, offline v64, legacy snapshot recovery and JSON import.');
     await recovery.close();
   }finally{
     await browser?.close();
