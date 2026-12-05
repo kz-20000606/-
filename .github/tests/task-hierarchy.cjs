@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const H=require('../../task-hierarchy-v1.js');
+const H=require('../../task-hierarchy-v2.js');
 const g=(id,parentTaskId)=>({id,taskKind:'group',parentTaskId,title:id,recurrence:'none'});
 const t=(id,parentTaskId,data={})=>({id,parentTaskId,title:id,duration:180,remainingMinutes:180,status:'open',recurrence:'none',...data});
 const get=(rows,id)=>H.rollup(H.index(rows)).get(id);
@@ -64,17 +64,33 @@ test('supports deep nesting without a recursion limit or double counting',()=>{
   assert.equal(H.rollup(tree).get('g10999').count,1);
 });
 
-test('v68 PWA keeps all new entry-point assets available offline',()=>{
+test('v69 PWA keeps all new entry-point assets available offline',()=>{
   const fs=require('node:fs');
   const path=require('node:path');
   const root=path.resolve(__dirname,'../..');
   const html=fs.readFileSync(path.join(root,'smart-schedule-v3.html'),'utf-8');
   const sw=fs.readFileSync(path.join(root,'sw.js'),'utf-8');
-  for(const asset of ['app-v68.js','task-hierarchy-v1.js','task-hierarchy-v2.css']){
+  for(const asset of ['app-v69.js','task-hierarchy-v2.js','task-hierarchy-v3.css']){
     assert.ok(html.includes('./'+asset));
     assert.ok(sw.includes("'./"+asset+"'"));
     assert.ok(fs.existsSync(path.join(root,asset)));
   }
-  assert.match(sw,/smart-schedule-pwa-v57/);
-  assert.ok(html.indexOf('src="./task-hierarchy-v1.js"')<html.indexOf('src="./app-v68.js"'));
+  assert.match(sw,/smart-schedule-pwa-v58/);
+  assert.ok(html.indexOf('src="./task-hierarchy-v2.js"')<html.indexOf('src="./app-v69.js"'));
+});
+
+test('only untouched and unscheduled work may become a parent',()=>{
+  const candidate=t('b','a',{mode:'date',startDate:'2026-12-05',deadline:'2026-12-10T20:00',notes:'keep',recordedWorkMinutes:0});
+  const before=JSON.stringify(candidate);
+  assert.equal(H.subdivisionBlock(candidate), '');
+  assert.equal(H.subdivisionBlock({...candidate,recurrence:'daily'}),'recurring');
+  assert.equal(H.subdivisionBlock({...candidate,mode:'fixed'}),'schedule');
+  assert.equal(H.subdivisionBlock(candidate,{manualPlacements:{'2026-12-05':{b:0}}}),'schedule');
+  assert.equal(H.subdivisionBlock(candidate,{completedTimeline:{'2026-12-01':{b:{}}}}),'history');
+  for(const marker of [{recordedWorkMinutes:1},{status:'done'},{lastProgressAt:'recent'},{remainingMinutes:15},{progressDates:['2026-12-01']},{completionDates:['2026-12-02']}])
+    assert.equal(H.subdivisionBlock({...candidate,...marker}),'history');
+  assert.equal(H.subdivisionBlock(candidate,{tasks:[candidate,g('a','b')]}),'references');
+  assert.equal(H.subdivisionBlock(candidate,{tasks:[candidate,{...candidate}]}),'references');
+  assert.equal(H.subdivisionBlock(candidate,{manualPlacements:{'2026-12-05':{other:600}},completedTimeline:{'2026-12-05':{other:{}}}}),'');
+  assert.equal(JSON.stringify(candidate),before);
 });

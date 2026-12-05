@@ -297,9 +297,93 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     await page.reload();
     await tasks();
     await row(nested.title).waitFor();
+
+    // B begins as work inside A, then becomes a parent only on the first valid child save.
+    const aName=top.title,bName='あとから細分化するB';
+    const bId=await leaf(aName,bName,180,today+'T19:00');
+    await openLeaf(bName);
+    await page.locator('#notes').fill('元のメモを保持');
+    await button('保存',taskDialog).click();
+    const beforeSplit=await data();
+    await button('子タスク追加',card(bName)).click();
+    assert.equal(await taskParent.inputValue(),bId);
+    assert.match(await taskDialog.locator('.task-subdivision-note').innerText(),/最初の子を保存すると親/);
+    await page.locator('#title').fill('まだ保存していないC');
+    await button('キャンセル',taskDialog).click();
+    await taskDialog.waitFor({state:'hidden'});
+    assert.deepEqual(await data(),beforeSplit);
+
+    await button('子タスク追加',card(bName)).click();
+    await page.locator('#title').fill('子タスクC');
+    await page.locator('#duration').fill('75');
+    await taskNext.click();
+    const firstSplit=await data(),parent=find(firstSplit,bName);
+    assert.deepEqual(parent,{...find(beforeSplit,bName),taskKind:'group'});
+    assert.equal(find(firstSplit,'子タスクC').parentTaskId,bId);
+    assert.deepEqual(await data(BK),beforeSplit);
+    assert.equal(await taskParent.inputValue(),bId);
+    assert.equal(await page.locator('#title').inputValue(),'');
+    assert.equal(await taskDialog.locator('.task-subdivision-note').isVisible(),false);
+    await page.locator('#title').fill('子タスクD');
+    await button('保存',taskDialog).click();
+    await taskDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'子タスクD').parentTaskId,bId);
+    assert.equal(await page.evaluate(id=>validTasks().some(t=>t.id===id),bId),false);
+    assert.deepEqual(await page.evaluate(id=>hierarchy.rollup(taskTree()).get(id),bId),
+      {worked:0,left:105,count:2,open:2,complete:false,percent:0});
+    await button('編集',row(bName)).click();
+    await button('保存',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),bName).duration,180);
+    await button('締切').click();
+    await page.locator('#deadlineGrid').getByText(bName,{exact:true}).waitFor();
+    assert.equal(await page.locator('#deadlineGrid').getByText('子タスクC',{exact:true}).count(),0);
+    await tasks();
+
+    // Timing or work history must not be reinterpreted by clicking the new shortcut.
+    const block=async(name,message)=>{
+      const before=await data();
+      const waiting=page.waitForEvent('dialog');
+      const clicking=button('子タスク追加',card(name)).click();
+      const dialog=await waiting;assert.match(dialog.message(),message);await dialog.accept();await clicking;
+      assert.equal(await taskDialog.isVisible(),false);
+      assert.deepEqual(await data(),before);
+    };
+    await block('問題作成',/作業記録や完了履歴/);
+    const scheduled=await leaf(aName,'時間割に配置した作業',40);
+    await page.evaluate(id=>moveTaskTo(id,14*60),scheduled);
+    await block('時間割に配置した作業',/時間割に予定/);
+
+    const groupable=await leaf(aName,'子グループから始める作業',40);
+    await button('子タスク追加',card('子グループから始める作業')).click();
+    await button('グループ',taskDialog).click();
+    assert.equal(await groupParent.inputValue(),groupable);
+    await page.locator('#taskGroupName').fill('最初に追加する子グループ');
+    await button('保存',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'子グループから始める作業').taskKind,'group');
+    assert.equal(find(await data(),'最初に追加する子グループ').parentTaskId,groupable);
+
+    // A write from another tab must not leave either half of a conversion in place.
+    await ctx.setOffline(false);
+    const stale=await leaf(aName,'保存競合で守る作業',40);
+    await button('子タスク追加',card('保存競合で守る作業')).click();
+    await page.locator('#title').fill('保存競合時には追加しない子');
+    const other=await ctx.newPage();await other.goto(url);
+    await other.evaluate(()=>{
+      state.tasks.push({id:'other-edit',title:'別画面からの保存',duration:30,remainingMinutes:30,status:'open',recurrence:'none',mode:'auto'});
+      if(!save())throw Error('the newer tab did not save');
+    });
+    const warning=page.waitForEvent('dialog');
+    const submitting=button('保存',taskDialog).click();
+    const dialog=await warning;assert.match(dialog.message(),/別の画面/);await dialog.accept();await submitting;
+    assert.equal((await data()).tasks.find(t=>t.id===stale).taskKind,undefined);
+    assert.equal((await data()).tasks.some(t=>t.parentTaskId===stale),false);
+    assert.equal(await page.evaluate(id=>state.tasks.find(t=>t.id===id).taskKind,stale),undefined);
+    assert.equal(find(await data(),'別画面からの保存').id,'other-edit');
     assert.deepEqual(errors,[]);
     await ctx.close();
-    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, top and parent entry points, repeated add, PWA offline OK.');
+    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, top and parent entry points, repeated add, subdivision, protected records, atomic stale-write rejection, PWA offline OK.');
   }finally{
     await browser?.close();server.close();
   }
