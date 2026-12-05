@@ -47,7 +47,7 @@ const legacy={tasks:[],memoNotes:[
       await button('今日').click();
       await body.waitFor({state:'visible'});
     };
-    const selectRange=async(start,end)=>body.evaluate((el,{start,end})=>{
+    const selectRange=async(start,end,target=body)=>target.evaluate((el,{start,end})=>{
       function point(offset){
         const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
         let node,total=0;
@@ -105,7 +105,7 @@ const legacy={tasks:[],memoNotes:[
     assert.equal((await readNotes())[0].formatRuns[0].bold,true);
 
     // Changing only settings in the separate dialog must retain formatting
-    // and exact whitespace. The inline editor is used for styled text edits.
+    // and exact whitespace.
     await first.getByRole('button',{name:'編集',exact:true}).click();
     await page.locator('#memoDialog').getByRole('button',{name:'保存',exact:true}).click();
     await page.locator('#memoDialog').waitFor({state:'hidden'});
@@ -148,12 +148,60 @@ const legacy={tasks:[],memoNotes:[
     await button('今日').click();
     assert.equal(await body.locator('strong').count(),0);
     assert.match(await body.textContent(),/<strong>文字<\/strong>/);
+    const modal=page.locator('#memoDialog');
+    const rich=modal.getByRole('textbox',{name:'付箋に書く内容',exact:true});
+    const docked=modal.getByRole('group',{name:'付箋の文字装飾'});
+    const editExisting=()=>first.getByRole('button',{name:'編集',exact:true}).click();
+    const beforeDialog=(await readNotes())[0];
+    await editExisting();
+    await docked.waitFor();
+    assert.equal(await modal.getByRole('button',{name:'保存',exact:true}).count(),1);
+    await selectRange(0,2,rich);
+    await docked.getByRole('button',{name:'下線',exact:true}).click();
+    await modal.getByRole('button',{name:'キャンセル',exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.deepEqual((await readNotes())[0].formatRuns,beforeDialog.formatRuns);
+    assert.equal((await readNotes())[0].text,beforeDialog.text);
+
+    await editExisting();
+    await selectRange(0,2,rich);
+    await docked.getByRole('button',{name:'太字',exact:true}).click();
+    await docked.getByRole('button',{name:'マーカー',exact:true}).click();
+    await docked.getByRole('button',{name:'下線',exact:true}).click();
+    await docked.getByRole('combobox',{name:'文字色',exact:true}).selectOption('purple');
+    await docked.getByRole('combobox',{name:'文字サイズ',exact:true}).selectOption('xlarge');
+    await modal.locator('#memoImportant').uncheck();
+    assert.equal((await readNotes())[0].important,true,'draft must not persist on focus change');
+    await modal.getByRole('button',{name:'保存',exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    const updated=(await readNotes())[0];
+    assert.deepEqual(updated.formatRuns,[{start:0,end:2,bold:true,highlight:true,underline:true,color:'purple',size:'xlarge'},...beforeDialog.formatRuns]);
+    assert.equal(updated.text,beforeDialog.text);
+    assert.equal(updated.important,false);
+    assert.deepEqual(coordinates(updated),{...coordinates(beforeDialog),important:false});
+    await body.dblclick();
+    await bar.waitFor();
+    assert.match(await body.locator('span').filter({hasText:'先頭'}).getAttribute('class'),/memo-format-underline-true/);
+    await body.press('Escape');
+    await bar.waitFor({state:'hidden'});
+
+    // Trim a new memo as before, without dropping style runs that span the trimmed spaces.
+    await page.locator('#addMemoBtn').click();
+    await rich.waitFor();
+    await page.keyboard.insertText('  新規付箋  ');
+    await rich.press('Control+a');
+    await docked.getByRole('button',{name:'太字',exact:true}).click();
+    await rich.press('Control+Enter');
+    await modal.waitFor({state:'hidden'});
+    const newNote=(await readNotes()).find(m=>m.text==='新規付箋');
+    assert.ok(newNote);
+    assert.deepEqual(newNote.formatRuns,[{start:0,end:4,bold:true}]);
     await ctx.setOffline(true);
     await page.reload();
     await styled.waitFor();
     assert.equal(await countToolbar(),0);
     assert.deepEqual(errors,[]);
-    console.log('Memo Chrome checks passed: five formats, selection, cancel/save, line breaks, legacy and rich JSON, geometry, plain paste, offline.');
+    console.log('Memo Chrome checks passed: five formats in both editors, selection, cancel/save, line breaks, legacy and rich JSON, geometry, plain paste, offline.');
     await ctx.close();
   }finally{
     await browser?.close();

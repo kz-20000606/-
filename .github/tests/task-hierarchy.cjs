@@ -64,17 +64,17 @@ test('supports deep nesting without a recursion limit or double counting',()=>{
   assert.equal(H.rollup(tree).get('g10999').count,1);
 });
 
-test('v65 PWA keeps all new entry-point assets available offline',()=>{
+test('v67 PWA keeps all new entry-point assets available offline',()=>{
   const fs=require('node:fs');
   const path=require('node:path');
   const root=path.resolve(__dirname,'../..');
   const html=fs.readFileSync(path.join(root,'smart-schedule-v3.html'),'utf-8');
   const sw=fs.readFileSync(path.join(root,'sw.js'),'utf-8');
-  for(const asset of ['app-v65.js','task-hierarchy-v1.js','task-hierarchy-v1.css']){
+  for(const asset of ['app-v67.js','task-hierarchy-v1.js','task-hierarchy-v1.css']){
     assert.ok(html.includes('./'+asset));
     assert.ok(sw.includes("'./"+asset+"'"));
     assert.ok(fs.existsSync(path.join(root,asset)));
   }
-  assert.match(sw,/smart-schedule-pwa-v54/);
-  assert.ok(html.indexOf('src="./task-hierarchy-v1.js"')<html.indexOf('src="./app-v65.js"'));
+  assert.match(sw,/smart-schedule-pwa-v56/);
+  assert.ok(html.indexOf('src="./task-hierarchy-v1.js"')<html.indexOf('src="./app-v67.js"'));
 });

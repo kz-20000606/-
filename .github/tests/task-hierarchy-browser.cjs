@@ -163,15 +163,16 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
 
     // Both features must coexist in the same export, not just pass independent checks.
     const memo=page.locator('[data-memo-id="memo"] .memo-note-text');
-    await memo.dblclick();
-    await memo.evaluate(el=>{
+    await page.locator('[data-memo-id="memo"]').getByRole('button',{name:'編集',exact:true}).click();
+    const modal=page.locator('#memoDialog');
+    await modal.locator('#memoRichText').evaluate(el=>{
       const text=el.firstChild,range=document.createRange();
       range.setStart(text,0);range.setEnd(text,3);
       const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
     });
-    const memoBar=page.getByRole('group',{name:'付箋の文字装飾'});
+    const memoBar=modal.getByRole('group',{name:'付箋の文字装飾'});
     await button('太字',memoBar).click();
-    await button('保存',memoBar).click();
+    await button('保存',modal).click();
     await memoBar.waitFor({state:'hidden'});
     await button('設定').click();
     const downloading=page.waitForEvent('download');
@@ -180,7 +181,7 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     const expected=JSON.parse(bytes);
     assert.deepEqual(find(expected,old.tasks[0].title),old.tasks[0]);
     assert.deepEqual(find(expected,old.tasks[1].title),old.tasks[1]);
-    assert.deepEqual(expected.memoNotes,[{...old.memoNotes[0],z:expected.memoNotes[0].z,formatRuns:[{start:0,end:3,bold:true}]}]);
+    assert.deepEqual(expected.memoNotes,[{...old.memoNotes[0],z:expected.memoNotes[0].z,important:false,formatRuns:[{start:0,end:3,bold:true}]}]);
     assert.ok((await data(BK)).tasks.some(t=>t.taskKind==='group'));
     await importBackup(Buffer.from(JSON.stringify(old)));
     assert.equal((await data()).tasks.length,2);

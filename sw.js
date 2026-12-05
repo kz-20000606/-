@@ -1,11 +1,11 @@
-const CACHE_NAME='smart-schedule-pwa-v54';
+const CACHE_NAME='smart-schedule-pwa-v56';
 const APP_SHELL=[
   './smart-schedule-v3.html',
   './index.html',
   './styles-v40.css',
-  './app-v65.js',
-  './memo-format-v1.js',
-  './memo-format-v1.css',
+  './app-v67.js',
+  './memo-format-v2.js',
+  './memo-format-v2.css',
   './task-hierarchy-v1.js',
   './task-hierarchy-v1.css',
   './deadline-view-v1.js',
