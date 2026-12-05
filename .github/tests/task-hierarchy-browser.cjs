@@ -161,6 +161,18 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     assert.equal(find(await data(),'問題作成').status,'open');
     assert.equal(find(await data(),'問題作成').recordedWorkMinutes,60);
 
+    // Both features must coexist in the same export, not just pass independent checks.
+    const memo=page.locator('[data-memo-id="memo"] .memo-note-text');
+    await memo.dblclick();
+    await memo.evaluate(el=>{
+      const text=el.firstChild,range=document.createRange();
+      range.setStart(text,0);range.setEnd(text,3);
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    });
+    const memoBar=page.getByRole('group',{name:'付箋の文字装飾'});
+    await button('太字',memoBar).click();
+    await button('保存',memoBar).click();
+    await memoBar.waitFor({state:'hidden'});
     await button('設定').click();
     const downloading=page.waitForEvent('download');
     await button('バックアップをダウンロード').click();
@@ -168,12 +180,13 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     const expected=JSON.parse(bytes);
     assert.deepEqual(find(expected,old.tasks[0].title),old.tasks[0]);
     assert.deepEqual(find(expected,old.tasks[1].title),old.tasks[1]);
-    assert.deepEqual(expected.memoNotes,old.memoNotes);
+    assert.deepEqual(expected.memoNotes,[{...old.memoNotes[0],z:expected.memoNotes[0].z,formatRuns:[{start:0,end:3,bold:true}]}]);
     assert.ok((await data(BK)).tasks.some(t=>t.taskKind==='group'));
     await importBackup(Buffer.from(JSON.stringify(old)));
     assert.equal((await data()).tasks.length,2);
     await importBackup(bytes);
     assert.deepEqual((await data()).tasks,expected.tasks);
+    assert.deepEqual((await data()).memoNotes,expected.memoNotes);
     await page.reload();
     await tasks();
     await card('問題作成').waitFor();
@@ -183,9 +196,11 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     await tasks();
     await card('問題作成').waitFor();
     assert.equal(find(await data(),'問題作成').recordedWorkMinutes,60);
+    await button('今日').click();
+    await memo.locator('span').filter({hasText:'残して'}).waitFor();
     assert.deepEqual(errors,[]);
     await ctx.close();
-    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and new JSON, PWA offline OK.');
+    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, PWA offline OK.');
   }finally{
     await browser?.close();server.close();
   }

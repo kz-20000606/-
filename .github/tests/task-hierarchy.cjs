@@ -75,6 +75,6 @@ test('v65 PWA keeps all new entry-point assets available offline',()=>{
     assert.ok(sw.includes("'./"+asset+"'"));
     assert.ok(fs.existsSync(path.join(root,asset)));
   }
-  assert.match(sw,/smart-schedule-pwa-v53/);
+  assert.match(sw,/smart-schedule-pwa-v54/);
   assert.ok(html.indexOf('src="./task-hierarchy-v1.js"')<html.indexOf('src="./app-v65.js"'));
 });

@@ -945,56 +945,26 @@ function toggleMemoSelection(id){
   applyMemoSelectionClasses();
 }
 
+let activeMemoEditor=null;
 function startInlineMemoEdit(note,el){
-  if(!note||!el)return;
+  if(!note||!el||activeMemoEditor)return;
   const textEl=el.querySelector('.memo-note-text');
-  if(!textEl||textEl.isContentEditable)return;
-
-  const original=note.text||'';
-  textEl.contentEditable='true';
-  textEl.classList.add('editing');
-  textEl.textContent=original;
-  textEl.focus();
-
-  const range=document.createRange();
-  range.selectNodeContents(textEl);
-  range.collapse(false);
-  const sel=window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-
-  let finished=false;
-  const finish=(saveChanges=true)=>{
-    if(finished)return;
-    finished=true;
-    textEl.removeEventListener('blur',onBlur);
-    textEl.removeEventListener('keydown',onKey);
-    textEl.contentEditable='false';
-    textEl.classList.remove('editing');
-
-    if(saveChanges){
-      const value=textEl.innerText.replace(/\r/g,'');
-      note.text=value;
-      if(!save()){
-        note.text=original;
-      }
-    }
-    renderMemoBoard();
-  };
-  const onBlur=()=>finish(true);
-  const onKey=e=>{
-    if(e.key==='Escape'){
-      e.preventDefault();
+  const format=window.SmartScheduleMemoFormat;
+  if(!format)return;
+  activeMemoEditor=format.start(textEl,note,{
+    save:({text,runs})=>{
+      const original=note.text,originalRuns=note.formatRuns;
+      if(text===(original||'')&&JSON.stringify(runs)===JSON.stringify(format.normalize(original||'',originalRuns)))return true;
+      note.text=text;format.setNoteRuns(note,runs);
+      if(save())return true;
       note.text=original;
-      finish(false);
-    }else if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){
-      e.preventDefault();
-      finish(true);
-    }
-  };
-
-  textEl.addEventListener('blur',onBlur);
-  textEl.addEventListener('keydown',onKey);
+      if(originalRuns===undefined)delete note.formatRuns;
+      else note.formatRuns=originalRuns;
+      notifySaveRejected();
+      return false;
+    },
+    cancel:()=>{activeMemoEditor=null;renderMemoBoard();}
+  });
 }
 
 function memoColorClass(color){
@@ -1010,6 +980,7 @@ function bringMemoToFront(note,el){
 }
 
 function renderMemoBoard(){
+  if(activeMemoEditor)return;
   const board=$('#memoBoard'); if(!board)return;
   board.innerHTML='';
   const notes=validMemos();
@@ -1063,7 +1034,7 @@ function renderMemoBoard(){
           '<button type="button" class="memo-delete-x" data-delete-memo="'+note.id+'" aria-label="付箋を削除">×</button>'+
         '</div>'+
       '</div>'+
-      '<div class="memo-note-text">'+esc(note.text||'').replace(/\n/g,'<br>')+'</div>'+
+      '<div class="memo-note-text"></div>'+
       '<span class="memo-resize-handle resize-n" data-resize="n"></span>'+
       '<span class="memo-resize-handle resize-e" data-resize="e"></span>'+
       '<span class="memo-resize-handle resize-s" data-resize="s"></span>'+
@@ -1073,6 +1044,9 @@ function renderMemoBoard(){
       '<span class="memo-resize-handle resize-sw" data-resize="sw"></span>'+
       '<span class="memo-resize-handle resize-nw" data-resize="nw"></span>';
 
+    const body=el.querySelector('.memo-note-text');
+    if(window.SmartScheduleMemoFormat)window.SmartScheduleMemoFormat.renderNote(body,note.text||'',note.formatRuns);
+    else body.textContent=note.text||'';
     board.appendChild(el);
   }
   applyMemoSelectionClasses();
@@ -1081,6 +1055,7 @@ function renderMemoBoard(){
 }
 
 function openMemo(note=null){
+  if(activeMemoEditor&&!activeMemoEditor.finish(true))return;
   $('#memoForm').reset();
   $('#memoId').value=note?.id||'';
   $('#memoDialogTitle').textContent=note?'付箋を編集':'付箋を作成';
@@ -1096,19 +1071,24 @@ function openMemo(note=null){
 
 function saveMemo(){
   const id=$('#memoId').value;
-  const textValue=$('#memoText').value.trim();
-  if(!textValue)return;
+  const rawText=$('#memoText').value;
+  if(!rawText.trim())return;
   const color=document.querySelector('input[name="memoColor"]:checked')?.value||'green';
   const important=!!$('#memoImportant')?.checked;
   const old=id?state.memoNotes.find(n=>n.id===id):null;
 
+  const oldNotes=state.memoNotes;
+  const textValue=old?rawText:rawText.trim();
   if(old){
-    old.text=textValue;
-    old.color=color;
-    old.important=important;
+    const next={...old,text:textValue,color,important};
+    const format=window.SmartScheduleMemoFormat;
+    if(format&&textValue!==(old.text||'')){
+      format.setNoteRuns(next,format.rebase(old.text||'',textValue,old.formatRuns));
+    }
+    state.memoNotes=oldNotes.map(note=>note===old?next:note);
   }else{
-    const count=state.memoNotes.length;
-    state.memoNotes.push({
+    const count=oldNotes.length;
+    state.memoNotes=[...oldNotes,{
       id:uuid(),
       text:textValue,
       color,
@@ -1117,11 +1097,11 @@ function saveMemo(){
       y:12+(count%5)*26,
       w:260,
       h:115,
-      z:Math.max(0,...state.memoNotes.map(n=>Number(n.z)||0))+1,
+      z:Math.max(0,...oldNotes.map(n=>Number(n.z)||0))+1,
       createdAt:new Date().toISOString()
-    });
+    }];
   }
-  save();
+  if(!save()){state.memoNotes=oldNotes;notifySaveRejected();return;}
   $('#memoDialog').close();
   renderMemoBoard();
 }
