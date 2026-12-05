@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {apply,normalize,rebase,setNoteRuns}=require('../../memo-format-v1.js');
+const {apply,normalize,rebase,setNoteRuns}=require('../../memo-format-v2.js');
 
 test('legacy plain notes need no conversion',()=>{
   const note={text:'  一行目\n\n二行目\n',x:20,y:30,w:270,h:160,color:'green'};
