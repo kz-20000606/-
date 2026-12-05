@@ -1,0 +1,208 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const http=require('node:http');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'../..');
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
+const KEY='smartScheduleDataV1',BK='smartScheduleDataBackupV1';
+const server=http.createServer(async(req,res)=>{
+  try{
+    const name=path.basename(new URL(req.url,'http://localhost').pathname);
+    if(!name||name.startsWith('.'))throw Error('not an asset');
+    const body=await fs.readFile(path.join(root,name));
+    res.setHeader('Content-Type',mime[path.extname(name)]||'application/octet-stream');
+    res.end(body);
+  }catch{res.writeHead(404).end();}
+});
+const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remainingMinutes:30,recurrence:'none',mode:'auto',status:'open'},
+  {id:'repeat',title:'従来の定期タスク',duration:30,remainingMinutes:30,recurrence:'daily',mode:'auto',status:'open'}],
+  memoNotes:[{id:'memo',text:'残しておく旧形式の付箋',color:'green',x:20,y:20,w:200,h:100,z:1}]};
+(async()=>{
+  await new Promise((res,rej)=>server.listen(0,'127.0.0.1',res).on('error',rej));
+  let browser;
+  try{
+    browser=await chromium.launch(process.env.SS_CHROME_PATH?{executablePath:process.env.SS_CHROME_PATH}:{channel:'chrome'});
+    const ctx=await browser.newContext({timezoneId:'Asia/Tokyo',acceptDownloads:true});
+    const page=await ctx.newPage();
+    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const url='http://127.0.0.1:'+server.address().port+'/smart-schedule-v3.html';
+    await page.goto(url);
+    await page.waitForFunction(()=>!!navigator.serviceWorker?.controller);
+    const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true});
+    const data=(key=KEY)=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const find=(rows,title)=>rows.tasks.find(t=>t.title===title);
+    const groupDialog=page.locator('#taskGroupDialog'),taskDialog=page.locator('#taskDialog');
+    const today=await page.evaluate(()=>todayKey());
+    const tasks=()=>button('タスク一覧').click();
+    const row=name=>page.locator('[data-group-row]').filter({has:page.getByText(name,{exact:true})});
+    const card=name=>page.locator('#allTasks .task-card').filter({has:page.getByText(name,{exact:true})});
+    const importBackup=async bytes=>{
+      await button('設定').click();
+      const pending=page.waitForEvent('dialog');
+      const action=page.locator('#importInput').setInputFiles({name:'dummy.json',mimeType:'application/json',buffer:bytes});
+      const dialog=await pending;
+      assert.match(dialog.message(),/バックアップを読み込みました/);
+      await dialog.accept();await action;
+      await page.locator('#importInput').setInputFiles([]);
+    };
+    const group=async(title,parent='',deadline='')=>{
+      await button('＋ グループ追加').click();
+      await page.locator('#taskGroupName').fill(title);
+      if(parent)await page.locator('#taskGroupParent').selectOption(parent);
+      if(deadline)await page.locator('#taskGroupDeadline').fill(deadline);
+      await button('保存',groupDialog).click();
+      await groupDialog.waitFor({state:'hidden'});
+      return find(await data(),title).id;
+    };
+    const leaf=async(groupName,title,duration,deadline='')=>{
+      await button('子タスク追加',row(groupName)).click();
+      await page.locator('#title').fill(title);
+      await page.locator('#duration').fill(String(duration));
+      if(deadline)await page.locator('#deadline').fill(deadline);
+      await button('保存',taskDialog).click();
+      await taskDialog.waitFor({state:'hidden'});
+      return find(await data(),title).id;
+    };
+    const openLeaf=async name=>button('編集',card(name)).click();
+    await importBackup(Buffer.from(JSON.stringify(old)));
+    await tasks();
+    await card(old.tasks[0].title).waitFor();
+    const a=await group('冬期講習準備','',today+'T23:00');
+    const b=await group('中2数学',a);
+    const c=await group('教材作成',b);
+    const d=await group('第1回分',c);
+    const workId=await leaf('第1回分','問題作成',180,today+'T21:00');
+    await leaf('第1回分','解答作成',60);
+    await leaf('第1回分','印刷',30);
+    assert.equal(find(await data(),'問題作成').parentTaskId,d);
+    assert.match(await row('冬期講習準備').innerText(),/0%/);
+    await row('冬期講習準備').locator('[data-toggle-group]').click();
+    assert.equal(await row('第1回分').count(),0);
+    await row('冬期講習準備').locator('[data-toggle-group]').click();
+    await row('第1回分').waitFor();
+
+    await button('編集',row('冬期講習準備')).click();
+    assert.equal(await button('削除',groupDialog).isDisabled(),true);
+    assert.deepEqual(await page.locator('#taskGroupParent option').evaluateAll(items=>items.map(x=>x.value)),['']);
+    await button('キャンセル',groupDialog).click();
+    const elsewhere=await group('単独グループ');
+    await button('編集',row('第1回分')).click();
+    await page.locator('#taskGroupParent').selectOption(elsewhere);
+    await button('保存',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'第1回分').parentTaskId,elsewhere);
+    assert.equal(find(await data(),'問題作成').parentTaskId,d);
+    await button('編集',row('第1回分')).click();
+    await page.locator('#taskGroupParent').selectOption(c);
+    await button('保存',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    await button('編集',row('単独グループ')).click();
+    assert.equal(await button('削除',groupDialog).isDisabled(),false);
+    page.once('dialog',d=>d.accept());
+    await button('削除',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'単独グループ'),undefined);
+
+    await button('子タスク追加',row('第1回分')).click();
+    await page.locator('#title').fill('グループに入れない定期タスク');
+    await page.locator('#recurrence').selectOption('daily');
+    const rejection=page.waitForEvent('dialog');
+    const submit=button('保存',taskDialog).click();
+    const notice=await rejection;
+    assert.match(notice.message(),/繰り返しタスクはグループに入れられません/);
+    await notice.accept();await submit;
+    assert.equal(find(await data(),'グループに入れない定期タスク'),undefined);
+    await button('キャンセル',taskDialog).click();
+
+    await button('今日').click();
+    assert.equal(await page.evaluate(()=>validTasks().some(t=>t.taskKind==='group')),false);
+    await page.evaluate(id=>moveTaskTo(id,13*60),workId);
+    const placement=page.locator('[data-planner-task="'+workId+'"]');
+    await placement.waitFor();
+    await button('今日はOK',placement).click();
+    assert.equal(find(await data(),'問題作成').recordedWorkMinutes,0);
+    await tasks();
+    await openLeaf('問題作成');
+    await page.locator('#workTimeInput').fill('60');
+    await button('作業時間を記録',taskDialog).click();
+    assert.equal(find(await data(),'問題作成').remainingMinutes,120);
+    await page.locator('#duration').fill('240');
+    await button('保存',taskDialog).click();
+    assert.equal(find(await data(),'問題作成').recordedWorkMinutes,60);
+    assert.equal(find(await data(),'問題作成').remainingMinutes,180);
+    assert.match(await row('冬期講習準備').innerText(),/18%/);
+    await openLeaf('問題作成');
+    await page.locator('#duration').fill('30');
+    await button('保存',taskDialog).click();
+    const waiting=find(await data(),'問題作成');
+    assert.equal(waiting.recordedWorkMinutes,60);
+    assert.equal(waiting.remainingMinutes,0);
+    assert.equal(waiting.status,'open');
+    assert.match(await row('冬期講習準備').innerText(),/40%/);
+
+    await button('締切').click();
+    await page.locator('#deadlineGrid').getByText('冬期講習準備',{exact:true}).click();
+    await groupDialog.waitFor();
+    await button('キャンセル',groupDialog).click();
+    await page.locator('#deadlineGrid').getByText('問題作成',{exact:true}).click();
+    await taskDialog.waitFor();
+    assert.equal(await taskDialog.getByRole('button',{name:'完了',exact:true}).isVisible(),true);
+    assert.equal(await page.locator('#deadlineGrid').getByText('解答作成',{exact:true}).count(),0);
+    page.once('dialog',d=>d.accept());
+    await button('完了',taskDialog).click();
+    await taskDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'問題作成').status,'done');
+    assert.equal(await page.locator('#deadlineGrid').getByText('問題作成',{exact:true}).count(),0);
+    assert.equal(await page.locator('#deadlineGrid').getByText('冬期講習準備',{exact:true}).count(),1);
+    await button('今日').click();
+    await placement.waitFor();
+    await placement.locator('[data-undo-done]').click();
+    assert.equal(find(await data(),'問題作成').status,'open');
+    assert.equal(find(await data(),'問題作成').recordedWorkMinutes,60);
+
+    // Both features must coexist in the same export, not just pass independent checks.
+    const memo=page.locator('[data-memo-id="memo"] .memo-note-text');
+    await page.locator('[data-memo-id="memo"]').getByRole('button',{name:'編集',exact:true}).click();
+    const modal=page.locator('#memoDialog');
+    await modal.locator('#memoRichText').evaluate(el=>{
+      const text=el.firstChild,range=document.createRange();
+      range.setStart(text,0);range.setEnd(text,3);
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    });
+    const memoBar=modal.getByRole('group',{name:'付箋の文字装飾'});
+    await button('太字',memoBar).click();
+    await button('保存',modal).click();
+    await memoBar.waitFor({state:'hidden'});
+    await button('設定').click();
+    const downloading=page.waitForEvent('download');
+    await button('バックアップをダウンロード').click();
+    const bytes=await fs.readFile(await (await downloading).path());
+    const expected=JSON.parse(bytes);
+    assert.deepEqual(find(expected,old.tasks[0].title),old.tasks[0]);
+    assert.deepEqual(find(expected,old.tasks[1].title),old.tasks[1]);
+    assert.deepEqual(expected.memoNotes,[{...old.memoNotes[0],z:expected.memoNotes[0].z,important:false,formatRuns:[{start:0,end:3,bold:true}]}]);
+    assert.ok((await data(BK)).tasks.some(t=>t.taskKind==='group'));
+    await importBackup(Buffer.from(JSON.stringify(old)));
+    assert.equal((await data()).tasks.length,2);
+    await importBackup(bytes);
+    assert.deepEqual((await data()).tasks,expected.tasks);
+    assert.deepEqual((await data()).memoNotes,expected.memoNotes);
+    await page.reload();
+    await tasks();
+    await card('問題作成').waitFor();
+    assert.match(await row('冬期講習準備').innerText(),/40%/);
+    await ctx.setOffline(true);
+    await page.reload();
+    await tasks();
+    await card('問題作成').waitFor();
+    assert.equal(find(await data(),'問題作成').recordedWorkMinutes,60);
+    await button('今日').click();
+    await memo.locator('span').filter({hasText:'残して'}).waitFor();
+    assert.deepEqual(errors,[]);
+    await ctx.close();
+    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, PWA offline OK.');
+  }finally{
+    await browser?.close();server.close();
+  }
+})().catch(err=>{console.error(err);process.exitCode=1;});
