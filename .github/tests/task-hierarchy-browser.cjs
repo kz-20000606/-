@@ -106,6 +106,7 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
 
     await button('子タスク追加',row('第1回分')).click();
     await page.locator('#title').fill('グループに入れない定期タスク');
+    await taskDialog.locator('details summary').click();
     await page.locator('#recurrence').selectOption('daily');
     const rejection=page.waitForEvent('dialog');
     const submit=button('保存',taskDialog).click();
@@ -199,9 +200,106 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     assert.equal(find(await data(),'問題作成').recordedWorkMinutes,60);
     await button('今日').click();
     await memo.locator('span').filter({hasText:'残して'}).waitFor();
+
+    // Both entry points also work through the offline cached version.
+    const add=()=>page.locator('#addTaskBtn').click();
+    const taskParent=page.locator('#taskParent'),groupParent=page.locator('#taskGroupParent');
+    const taskNext=button('保存して続けて追加',taskDialog);
+    const groupNext=button('保存して続けて追加',groupDialog);
+    await add();
+    await taskDialog.waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'title');
+    assert.equal(await taskParent.inputValue(),'');
+    assert.equal(await taskNext.isVisible(),false);
+    await page.locator('#title').fill('右上から単独タスク');
+    await button('保存',taskDialog).click();
+    await taskDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'右上から単独タスク').parentTaskId,undefined);
+
+    await add();
+    await page.locator('#title').fill('右上からグループ');
+    await page.locator('#notes').fill('切替前のメモ');
+    await page.locator('#deadline').fill(today+'T20:15');
+    await button('グループ',taskDialog).click();
+    await groupDialog.waitFor();
+    assert.equal(await page.locator('#taskGroupName').inputValue(),'右上からグループ');
+    assert.equal(await page.locator('#taskGroupNotes').inputValue(),'切替前のメモ');
+    assert.equal(await groupParent.inputValue(),'');
+    assert.equal(await groupNext.isVisible(),false);
+    await button('保存',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    const top=find(await data(),'右上からグループ');
+    assert.equal(top.taskKind,'group');
+    assert.equal(top.deadline,today+'T20:15');
+
+    await add();
+    await page.locator('#title').fill('右上から子タスク');
+    await taskParent.selectOption(top.id);
+    assert.equal(await taskNext.isVisible(),false);
+    await button('保存',taskDialog).click();
+    await taskDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'右上から子タスク').parentTaskId,top.id);
+
+    await tasks();
+    await button('子タスク追加',row(top.title)).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'title');
+    assert.equal(await taskParent.inputValue(),top.id);
+    assert.equal(await taskNext.isVisible(),true);
+    const beforeInvalid=(await data()).tasks.length;
+    await taskNext.click();
+    assert.equal(await taskDialog.isVisible(),true);
+    assert.equal((await data()).tasks.length,beforeInvalid);
+    await page.locator('#title').fill('連続追加の1件目');
+    await page.locator('#notes').fill('引き継がないメモ');
+    await page.locator('#duration').fill('90');
+    await page.locator('#deadline').fill(today+'T21:15');
+    await taskNext.click();
+    assert.equal(find(await data(),'連続追加の1件目').parentTaskId,top.id);
+    assert.equal(await taskParent.inputValue(),top.id);
+    assert.equal(await page.locator('#title').inputValue(),'');
+    assert.equal(await page.locator('#notes').inputValue(),'');
+    assert.equal(await page.locator('#deadline').inputValue(),'');
+    assert.equal(await page.locator('#duration').inputValue(),'30');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'title');
+    await page.locator('#title').fill('連続追加の2件目');
+    await taskNext.click();
+    assert.equal(find(await data(),'連続追加の2件目').parentTaskId,top.id);
+
+    await page.locator('#title').fill('同じ親に子グループ');
+    await page.locator('#duration').fill('45');
+    await button('グループ',taskDialog).click();
+    assert.equal(await groupParent.inputValue(),top.id);
+    await button('タスク',groupDialog).click();
+    assert.equal(await page.locator('#duration').inputValue(),'45');
+    assert.equal(await taskParent.inputValue(),top.id);
+    await button('グループ',taskDialog).click();
+    await groupNext.click();
+    assert.equal(await groupDialog.isVisible(),true);
+    assert.equal(await groupParent.inputValue(),top.id);
+    assert.equal(await page.locator('#taskGroupName').inputValue(),'');
+    const nested=find(await data(),'同じ親に子グループ');
+    assert.equal(nested.taskKind,'group');
+    assert.equal(nested.parentTaskId,top.id);
+    await page.locator('#taskGroupName').fill('キャンセルした下書き');
+    await button('キャンセル',groupDialog).click();
+    await groupDialog.waitFor({state:'hidden'});
+    assert.equal(find(await data(),'キャンセルした下書き'),undefined);
+    await add();
+    assert.equal(await taskParent.inputValue(),'','parent choice must not leak into the main entry');
+    await button('キャンセル',taskDialog).click();
+    await openLeaf('連続追加の1件目');
+    assert.equal(await taskDialog.locator('#taskCreationKind').isVisible(),false);
+    assert.equal(await taskNext.isVisible(),false);
+    await taskDialog.locator('details summary').click();
+    assert.equal(await taskParent.isVisible(),true);
+    assert.equal(await taskParent.inputValue(),top.id);
+    await button('キャンセル',taskDialog).click();
+    await page.reload();
+    await tasks();
+    await row(nested.title).waitFor();
     assert.deepEqual(errors,[]);
     await ctx.close();
-    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, PWA offline OK.');
+    console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, top and parent entry points, repeated add, PWA offline OK.');
   }finally{
     await browser?.close();server.close();
   }
