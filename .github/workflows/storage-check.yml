@@ -17,7 +17,7 @@ jobs:
           node-version: '22'
       - name: Check app and storage logic
         run: |
-          node --check app-v69.js
+          node --check app-v70.js
           node --check task-hierarchy-v2.js
           node --check memo-format-v2.js
           node --check deadline-view-v1.js

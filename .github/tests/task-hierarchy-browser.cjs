@@ -82,6 +82,28 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     await row('冬期講習準備').locator('[data-toggle-group]').click();
     await row('第1回分').waitFor();
 
+    // The edit dialog reveals the actual parent before opening detailed settings.
+    const parentPath=taskDialog.locator('#taskParentSummary');
+    const detailSettings=taskDialog.locator('details.task-details');
+    const storedBeforePath=await data();
+    await button('今日',page).click();
+    await page.locator('[data-tray-task="'+workId+'"]').click();
+    await parentPath.waitFor();
+    assert.equal(await parentPath.innerText(),'親グループ：冬期講習準備 › 中2数学 › 教材作成 › 第1回分');
+    assert.equal(await detailSettings.evaluate(el=>el.open),false);
+    await button('キャンセル',taskDialog).click();
+    assert.deepEqual(await data(),storedBeforePath);
+    await page.evaluate(id=>{moveTaskTo(id,14*60)},workId);
+    await page.locator('.planner-detail-button[data-edit="'+workId+'"]').click();
+    assert.equal(await parentPath.innerText(),'親グループ：冬期講習準備 › 中2数学 › 教材作成 › 第1回分');
+    await button('キャンセル',taskDialog).click();
+    // Return the dummy task to the tray so following hierarchy checks are unchanged.
+    await page.locator('[data-auto="'+workId+'"]').click();
+    await tasks();
+    await openLeaf(old.tasks[0].title);
+    assert.equal(await parentPath.isVisible(),false);
+    await button('キャンセル',taskDialog).click();
+
     await button('編集',row('冬期講習準備')).click();
     assert.equal(await button('削除',groupDialog).isDisabled(),true);
     assert.deepEqual(await page.locator('#taskGroupParent option').evaluateAll(items=>items.map(x=>x.value)),['']);
@@ -381,6 +403,25 @@ const old={tasks:[{id:'old',title:'従来の通常タスク',duration:30,remaini
     assert.equal((await data()).tasks.some(t=>t.parentTaskId===stale),false);
     assert.equal(await page.evaluate(id=>state.tasks.find(t=>t.id===id).taskKind,stale),undefined);
     assert.equal(find(await data(),'別画面からの保存').id,'other-edit');
+    // Two groups and tasks with the same names still show their own path at narrow width.
+    if(await taskDialog.isVisible())await button('キャンセル',taskDialog).click();
+    await page.reload();
+    const longTitle='狭い画面でも折り返して読める長い講習準備グループ名'.repeat(3);
+    const subgroup=(id,title,parentTaskId)=>({id,title,taskKind:'group',parentTaskId});
+    const dummyLeaf=(id,parentTaskId)=>({id,title:'同じ作業名',parentTaskId,duration:30,remainingMinutes:30,recurrence:'none',mode:'auto',status:'open'});
+    await importBackup(Buffer.from(JSON.stringify({memoNotes:[],tasks:[
+      subgroup('g-a',longTitle),subgroup('g-b','春期講習準備'),
+      subgroup('nested-a','共通', 'g-a'),subgroup('nested-b','共通','g-b'),
+      dummyLeaf('same-a','nested-a'),dummyLeaf('same-b','nested-b')
+    ]})));
+    await page.setViewportSize({width:390,height:760});
+    await tasks();
+    for(const [id,title] of [['same-a',longTitle],['same-b','春期講習準備']]){
+      await page.locator('#allTasks [data-edit="'+id+'"]').click();
+      assert.equal(await parentPath.innerText(),'親グループ：'+title+' › 共通');
+      assert.equal(await parentPath.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      await button('キャンセル',taskDialog).click();
+    }
     assert.deepEqual(errors,[]);
     await ctx.close();
     console.log('Hierarchy Chrome check: five levels, reparenting, collapse, safe deletion, actual progress, deadlines, legacy and combined hierarchy/formatting JSON, top and parent entry points, repeated add, subdivision, protected records, atomic stale-write rejection, PWA offline OK.');
