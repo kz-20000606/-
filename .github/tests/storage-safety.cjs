@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 
-const file=path.resolve(__dirname,'../../app-v69.js');
+const file=path.resolve(__dirname,'../../app-v70.js');
 const code=fs.readFileSync(file,'utf8').split('function parseDate')[0];
 const M='smartScheduleDataV1',B='smartScheduleDataBackupV1',H='smartScheduleHistoryV1';
 const S='smartScheduleHasDataEverV1',E='smartScheduleConfirmedEmptyV1';
