@@ -23,7 +23,7 @@ const task=(id,title,fields={})=>({
   await new Promise((resolve,reject)=>server.listen(0,'127.0.0.1',resolve).on('error',reject));
   let browser;
   try{
-    browser=await chromium.launch({channel:'chrome'});
+    browser=await chromium.launch(process.env.SS_CHROME_PATH?{executablePath:process.env.SS_CHROME_PATH}:{channel:'chrome'});
     const ctx=await browser.newContext({timezoneId:'Asia/Tokyo'});
     const url='http://127.0.0.1:'+server.address().port+'/smart-schedule-v3.html';
     const tasks=[

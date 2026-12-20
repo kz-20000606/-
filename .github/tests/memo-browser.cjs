@@ -24,7 +24,7 @@ const legacy={tasks:[],memoNotes:[
   await new Promise((resolve,reject)=>server.listen(0,'127.0.0.1',resolve).on('error',reject));
   let browser;
   try{
-    browser=await chromium.launch({channel:'chrome'});
+    browser=await chromium.launch(process.env.SS_CHROME_PATH?{executablePath:process.env.SS_CHROME_PATH}:{channel:'chrome'});
     const ctx=await browser.newContext({timezoneId:'Asia/Tokyo',acceptDownloads:true});
     const url='http://127.0.0.1:'+server.address().port+'/smart-schedule-v3.html';
     const page=await ctx.newPage(),errors=[];
@@ -79,8 +79,18 @@ const legacy={tasks:[],memoNotes:[
     await bar.getByRole('button',{name:'太字',exact:true}).click();
     await bar.getByRole('button',{name:'マーカー',exact:true}).click();
     await bar.getByRole('button',{name:'下線',exact:true}).click();
-    await bar.getByRole('combobox',{name:'文字色',exact:true}).selectOption('blue');
+    await bar.getByRole('button',{name:'文字色',exact:true}).click();
+    const palette=bar.getByRole('group',{name:'文字色の選択',exact:true});
+    await palette.getByRole('button',{name:'青',exact:true}).click();
+    assert.equal(await palette.isVisible(),false);
     await bar.getByRole('combobox',{name:'文字サイズ',exact:true}).selectOption('large');
+    assert.equal(await bar.getByRole('combobox',{name:'文字サイズ',exact:true}).inputValue(),'large');
+    assert.equal(await bar.getByRole('button',{name:'太字',exact:true}).getAttribute('aria-pressed'),'true');
+    await bar.getByRole('button',{name:'文字色',exact:true}).click();
+    assert.equal(await palette.getByRole('button',{name:'青',exact:true}).getAttribute('aria-pressed'),'true');
+    await palette.getByRole('button',{name:'青',exact:true}).press('Escape');
+    assert.equal(await palette.isVisible(),false);
+    assert.equal(await bar.isVisible(),true);
     const styled=body.locator('span').filter({hasText:'教材'});
     const style=await styled.evaluate(el=>{
       const s=getComputedStyle(el);return {weight:s.fontWeight,color:s.color,bg:s.backgroundColor,line:s.textDecorationLine,size:parseFloat(s.fontSize),base:parseFloat(getComputedStyle(el.parentElement).fontSize)};
@@ -168,7 +178,9 @@ const legacy={tasks:[],memoNotes:[
     await docked.getByRole('button',{name:'太字',exact:true}).click();
     await docked.getByRole('button',{name:'マーカー',exact:true}).click();
     await docked.getByRole('button',{name:'下線',exact:true}).click();
-    await docked.getByRole('combobox',{name:'文字色',exact:true}).selectOption('purple');
+    await docked.getByRole('button',{name:'文字色',exact:true}).click();
+    const modalPalette=docked.getByRole('group',{name:'文字色の選択',exact:true});
+    await modalPalette.getByRole('button',{name:'紫',exact:true}).click();
     await docked.getByRole('combobox',{name:'文字サイズ',exact:true}).selectOption('xlarge');
     await modal.locator('#memoImportant').uncheck();
     assert.equal((await readNotes())[0].important,true,'draft must not persist on focus change');
@@ -184,6 +196,15 @@ const legacy={tasks:[],memoNotes:[
     assert.match(await body.locator('span').filter({hasText:'先頭'}).getAttribute('class'),/memo-format-underline-true/);
     await body.press('Escape');
     await bar.waitFor({state:'hidden'});
+
+    await editExisting();
+    await selectRange(0,2,rich);
+    await docked.getByRole('combobox',{name:'文字サイズ',exact:true}).selectOption('default');
+    await docked.getByRole('button',{name:'文字色',exact:true}).click();
+    await modalPalette.getByRole('button',{name:'標準',exact:true}).click();
+    await modal.getByRole('button',{name:'保存',exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.deepEqual((await readNotes())[0].formatRuns[0],{start:0,end:2,bold:true,highlight:true,underline:true});
 
     // Trim a new memo as before, without dropping style runs that span the trimmed spaces.
     await page.locator('#addMemoBtn').click();
