@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {apply,normalize,rebase,setNoteRuns}=require('../../memo-format-v3.js');
+const {apply,normalize,rebase,setNoteRuns}=require('../../memo-format-v4.js');
 
 test('legacy plain notes need no conversion',()=>{
   const note={text:'  一行目\n\n二行目\n',x:20,y:30,w:270,h:160,color:'green'};
@@ -42,4 +42,19 @@ test('settings dialog edit preserves unchanged prefix/suffix and geometry',()=>{
   const runs=[{start:2,end:3,bold:true},{start:4,end:6,color:'blue'}];
   assert.deepEqual(rebase(orig,next,runs),[{start:2,end:3,bold:true},{start:6,end:8,color:'blue'}]);
   assert.deepEqual(rebase(orig,orig,runs),runs);
+});
+test('four marker colors preserve the old yellow representation and other styles',()=>{
+ const t='12345678';
+ let runs=apply(t,[],0,8,'bold','toggle');
+ for(const [i,color] of ['red','blue','yellow','green'].entries())runs=apply(t,runs,2*i,2*i+2,'highlightColor',color);
+ assert.deepEqual(runs,[
+  {start:0,end:2,bold:true,highlight:true,highlightColor:'red'},
+  {start:2,end:4,bold:true,highlight:true,highlightColor:'blue'},
+  {start:4,end:6,bold:true,highlight:true},
+  {start:6,end:8,bold:true,highlight:true,highlightColor:'green'}]);
+ assert.deepEqual(normalize(t,runs),runs);
+ assert.deepEqual(apply(t,runs,0,8,'highlightColor','none'),[{start:0,end:8,bold:true}]);
+ assert.deepEqual(apply(t,runs,0,8,'highlight','toggle'),[{start:0,end:8,bold:true}]);
+ assert.deepEqual(normalize('a',[{start:0,end:1,highlight:true,highlightColor:'invalid'}]),[{start:0,end:1,highlight:true}]);
+ assert.deepEqual(rebase(t,'x'+t,runs),runs.map(r=>({...r,start:r.start+1,end:r.end+1})));
 });

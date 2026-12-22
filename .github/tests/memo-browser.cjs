@@ -206,6 +206,54 @@ const legacy={tasks:[],memoNotes:[
     await modal.waitFor({state:'hidden'});
     assert.deepEqual((await readNotes())[0].formatRuns[0],{start:0,end:2,bold:true,highlight:true,underline:true});
 
+    // Test all four colors on the original rich note, with a partial selection,
+    // both entry points and retention through the backup path.
+    await body.dblclick();await bar.waitFor();
+    await selectRange(start,end);
+    const markerPicker=bar.getByRole('button',{name:'マーカー色',exact:true});
+    const markerPalette=bar.getByRole('group',{name:'マーカー色の選択',exact:true});
+    for(const [name,rgb] of [['赤','rgb(255, 192, 197)'],['青','rgb(185, 223, 255)'],['黄','rgb(255, 239, 140)'],['緑','rgb(193, 236, 197)']]){
+      await markerPicker.click();
+      await markerPalette.getByRole('button',{name,exact:true}).click();
+      assert.equal(await markerPalette.isVisible(),false);
+      assert.equal(await styled.evaluate(el=>getComputedStyle(el).backgroundColor),rgb);
+    }
+    await markerPicker.click();
+    if(process.env.SS_MARKER_SCREENSHOT)await bar.screenshot({path:process.env.SS_MARKER_SCREENSHOT});
+    assert.equal(await markerPalette.getByRole('button',{name:'緑',exact:true}).getAttribute('aria-pressed'),'true');
+    await markerPalette.getByRole('button',{name:'緑',exact:true}).press('Escape');
+    assert.equal(await markerPalette.isVisible(),false);
+    await bar.getByRole('button',{name:'保存',exact:true}).click();await bar.waitFor({state:'hidden'});
+    let colored=(await readNotes()).find(n=>n.id==='memo-test');
+    assert.equal(colored.formatRuns.find(r=>r.start===start).highlightColor,'green');
+    await page.reload();await styled.waitFor();
+    assert.equal(await styled.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(193, 236, 197)');
+    await editExisting();await selectRange(start,end,rich);
+    await docked.getByRole('button',{name:'マーカー色',exact:true}).click();
+    const dockedMarker=docked.getByRole('group',{name:'マーカー色の選択',exact:true});
+    await dockedMarker.getByRole('button',{name:'赤',exact:true}).click();
+    await modal.getByRole('button',{name:'キャンセル',exact:true}).click();await modal.waitFor({state:'hidden'});
+    const afterCancel=(await readNotes()).find(n=>n.id==='memo-test');
+    assert.deepEqual(afterCancel.formatRuns,colored.formatRuns);
+    assert.equal(afterCancel.text,colored.text);
+    assert.deepEqual(coordinates(afterCancel),coordinates(colored));
+    await editExisting();await selectRange(start,end,rich);
+    await docked.getByRole('button',{name:'マーカー色',exact:true}).click();
+    await dockedMarker.getByRole('button',{name:'なし',exact:true}).click();
+    await modal.getByRole('button',{name:'保存',exact:true}).click();await modal.waitFor({state:'hidden'});
+    let removed=(await readNotes()).find(n=>n.id==='memo-test');
+    assert.equal(removed.text,colored.text);
+    assert.equal(removed.formatRuns.find(r=>r.start===start).highlight,undefined);
+    assert.equal(removed.formatRuns.find(r=>r.start===start).color,'blue');
+    await body.dblclick();await bar.waitFor();await selectRange(start,end);
+    await markerPicker.click();await markerPalette.getByRole('button',{name:'赤',exact:true}).click();
+    await bar.getByRole('button',{name:'保存',exact:true}).click();await bar.waitFor({state:'hidden'});
+    colored=(await readNotes()).find(n=>n.id==='memo-test');
+    await button('設定').click();
+    const down=page.waitForEvent('download');await button('バックアップをダウンロード').click();
+    const backup=await fs.readFile(await (await down).path());
+    assert.deepEqual(JSON.parse(backup).memoNotes.find(n=>n.id==='memo-test'),colored);
+    await importBackup(backup);assert.deepEqual((await readNotes()).find(n=>n.id==='memo-test'),colored);
     // Trim a new memo as before, without dropping style runs that span the trimmed spaces.
     await page.locator('#addMemoBtn').click();
     await rich.waitFor();
@@ -222,7 +270,7 @@ const legacy={tasks:[],memoNotes:[
     await styled.waitFor();
     assert.equal(await countToolbar(),0);
     assert.deepEqual(errors,[]);
-    console.log('Memo Chrome checks passed: five formats in both editors, selection, cancel/save, line breaks, legacy and rich JSON, geometry, plain paste, offline.');
+    console.log('Memo Chrome checks passed: four marker colors, five formats in both editors, selection, cancel/save, line breaks, legacy and rich JSON, geometry, plain paste, offline.');
     await ctx.close();
   }finally{
     await browser?.close();
