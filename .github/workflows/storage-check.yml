@@ -17,9 +17,9 @@ jobs:
           node-version: '22'
       - name: Check app and storage logic
         run: |
-          node --check app-v71.js
+          node --check app-v72.js
           node --check task-hierarchy-v2.js
-          node --check memo-format-v3.js
+          node --check memo-format-v4.js
           node --check deadline-view-v1.js
           node --check sw.js
           node --test .github/tests/storage-safety.cjs .github/tests/deadline-view.cjs .github/tests/memo-format.cjs .github/tests/task-hierarchy.cjs
